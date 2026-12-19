@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v6
         with:
-          node-version: ^26.15.1
+          node-version: 26
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: ^26.15.1
+          node-version: 26
           cache: npm
       - name: Prepare locked Linux dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
@@ -70,10 +70,10 @@ jobs:
           git archive HEAD | tar -x -C "$scratch/source"
           playwright_version="$(node -p 'require("./node_modules/@playwright/test/package.json").version')"
           browser_image="mcr.microsoft.com/playwright:v${playwright_version}-noble"
-          docker pull node:26.15.1-bookworm
+          docker pull node:26-bookworm
           docker pull postgres:17-bookworm
           docker pull "$browser_image"
-          docker create --name otter-ai-node-source node:26.15.1-bookworm >/dev/null
+          docker create --name otter-ai-node-source node:26-bookworm >/dev/null
           docker cp otter-ai-node-source:/usr/local "$scratch/node"
           docker rm otter-ai-node-source >/dev/null
           chmod -R a+rX "$scratch/source" "$scratch/node"
