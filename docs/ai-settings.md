@@ -6,7 +6,7 @@ Otter stores a separate provider connection for each account. Login uses the pro
 
 Set `ENCRYPTION_KEY` to a 32-byte key encoded as exactly 64 hexadecimal characters to enable new connections. Uppercase and lowercase letters are accepted. Base64, `0x` prefixes, and whitespace are not accepted. An absent or invalid key sets catalog `authenticationEnabled` to `false` and makes new login requests return 503. Settings reads, connection metadata, and disconnect remain available. Otter never uses plaintext storage or a generated temporary key as a fallback.
 
-For a new installation, generate the key **once** and save it outside the repository and container. For an existing installation, keep the same key bytes and follow [Upgrade from Base64](#upgrade-from-base64).
+Generate a separate key **once** for each new deployment. Save it outside the repository and container. The example starts the default PostgreSQL Compose project. For an existing installation, keep the same key bytes and follow [Upgrade from Base64](#upgrade-from-base64).
 
 ```bash
 # AI_KEY_FILE must point to a protected, durable file outside the repository.
@@ -16,9 +16,9 @@ export ENCRYPTION_KEY="$(tr -d '\r\n' < "$AI_KEY_FILE")"
 docker compose up --detach --build
 ```
 
-Do not run key generation during container startup or restart. Supply the same saved value after each restart and deployment. A secret manager can supply the value instead of a file. Do not put it in source code, an image, command arguments, browser storage, or logs. Compose forwards the host variable to the API container.
+Do not run key generation during container startup or restart. Supply the same saved value after each restart and deployment. A secret manager can supply the value instead of a file. Do not put it in source code, an image, command arguments, browser storage, or logs. Both self-hosted Compose files forward the host variable to the API container. For direct Node.js startup, supply it to the API process. For a Worker, use a separate Worker secret, not a plain value in `wrangler.jsonc`. Local and CI tests must not use production keys or provider credentials.
 
-Migration `026_user_ai_credentials.sql` stores one credential per `(user_id, provider)` in PostgreSQL. AES-256-GCM uses a fresh nonce for each write. Authenticated additional data binds the ciphertext to the account, provider, and format version. Account deletion removes credentials through a cascading foreign key. Connection lists contain only provider and method metadata; they do not decrypt credentials. Encryption does not protect against a compromised running API process with access to both the database and key.
+Otter stores one credential per `(user_id, provider)` in PostgreSQL (migration `026_user_ai_credentials.sql`), the local SQLite database, or the Worker's `AccountRegistry`. Otter does not store AI credentials in R2. AES-256-GCM uses a fresh nonce for each write. Authenticated additional data binds the ciphertext to the account, provider, and format version. Account deletion removes credentials through a cascading foreign key. Connection lists contain only provider and method metadata; they do not decrypt credentials. Encryption does not protect against a compromised running API process with access to both the database and key.
 
 ### Upgrade from Base64
 
@@ -55,7 +55,7 @@ The decoded key bytes, saved ciphertext, and installation device ID stay unchang
 
 All routes require an active browser session and reject Authorization and share-token headers, even with a valid cookie. All responses use `Cache-Control: no-store`. All mutations, including DELETE, require `Content-Type: application/json`. Cross-site Fetch Metadata and mismatched Origin hosts are rejected. The API does not trust forwarded host headers. A reverse proxy must preserve the public `Host` header. Use HTTPS. Do not log request bodies, cookies, authorization redirects, or credentials at the API or proxy.
 
-Login state is bounded, process-local memory, not PostgreSQL. Use one API instance. Each process keeps at most 100 states and each account at most three states, including finished states during retention. Limits return 429. Pending logins expire after 10 minutes and cancel the SDK operation. Completed/error states clear events and prompts immediately and expire after one minute. Explicit cancellation removes the state immediately. Restarting the API loses pending logins, not saved encrypted credentials. Per-prompt SDK abort signals remove obsolete prompts. Responses require the current prompt ID. Input is never saved before the SDK returns a successful credential; a failed login or a login cancelled before persistence leaves the earlier credential unchanged.
+Pending login state is in memory, not in the database. Run one self-hosted API instance. A Worker can lose pending logins when Cloudflare evicts `AccountRegistry`. Check saved connections before you retry. Each login broker keeps at most 100 states and each account at most three states, including finished states during retention. Limits return 429. Pending logins expire after 10 minutes and cancel the SDK operation. Completed/error states clear events and prompts immediately and expire after one minute. Explicit cancellation removes the state immediately. Restarting the API loses pending logins, not saved encrypted credentials. Per-prompt SDK abort signals remove obsolete prompts. Responses require the current prompt ID. Input is never saved before the SDK returns a successful credential; a failed login or a login cancelled before persistence leaves the earlier credential unchanged.
 
 ## Provider restrictions
 
@@ -75,10 +75,10 @@ Login state is bounded, process-local memory, not PostgreSQL. Use one API instan
 
 ## Deployment, backups, and rollback
 
-1. Back up PostgreSQL and the existing key before an upgrade. Keep the key backup separate from database backups, encrypted and access-controlled. Product trip JSON exports do not contain AI credentials.
-2. Apply migrations 025 and 026 before deploying this API. Keep existing expense tables and data unchanged. Old saved AI selections do not create credentials; users must connect a provider before saving settings again.
-3. Supply the durable key, start one API instance, and verify the catalog flag. Test login, metadata-only listing, disconnect, and an API restart with the same key.
-4. Test a PostgreSQL restore in an isolated environment with the matching key. Verify credential decryption for the correct account/provider and failure with a changed key or modified ciphertext. Do not print decrypted values.
+1. [Back up the selected deployment](deployment.md) and the existing key before an upgrade. Keep the key backup separate from database backups, encrypted and access-controlled. Product trip JSON exports do not contain AI credentials.
+2. For PostgreSQL, apply migrations 025 and 026 before deploying this API. SQLite and Durable Objects use separate schema versions. Keep existing expense tables and data unchanged. Old saved AI selections do not create credentials; users must connect a provider before saving settings again.
+3. Supply the durable key and verify the catalog flag. Test login, metadata-only listing, disconnect, and restart with the same key. Real provider login on Cloudflare still requires an authorized test on isolated resources.
+4. Test the data restore in an isolated environment with the matching key. Verify credential decryption for the correct account/provider and failure with a changed key or modified ciphertext. Do not print decrypted values.
 
 Changing the key alone does not rotate existing ciphertext. This version has no automatic key-rotation command. To change keys, stop logins and coordinate a controlled decrypt/re-encrypt migration, or explicitly discard saved connections and require users to reconnect. Loss of the key makes saved credentials unrecoverable. Never replace a missing key with a new generated key and assume old connections still work.
 

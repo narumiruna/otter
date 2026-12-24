@@ -11,6 +11,11 @@
     "target": "ES2022",
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "worker/*.test.ts",
+    "worker/local.ts",
+    "worker/serve-local.ts"
+  ],
   "exclude": ["src/**/*.test.ts", "src/server-test-utils.ts"]
 }

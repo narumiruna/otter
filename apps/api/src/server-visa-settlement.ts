@@ -8,27 +8,19 @@ import {
   isExpenseExchangeRate,
 } from "@narumitw/otter-core/money";
 import {
-  type Expense,
   settlementCurrency,
   type Trip,
   usesVisaSettlementRates,
 } from "@narumitw/otter-core/settlement";
-import {
-  convertVisaExpenseMinor,
-  isVisaExpenseRate,
-  type VisaExpenseRate,
-} from "@narumitw/otter-core/visa-settlement";
+import { isVisaExpenseRate } from "@narumitw/otter-core/visa-settlement";
 import { fetchVisaRate } from "@narumitw/otter-visa-exchange-rates";
 import type { Context } from "hono";
-import type { Pool } from "pg";
-import {
-  captureExpenses,
-  recordExpenseChanges,
-} from "./server-expense-history.js";
-import { ExpenseRateError } from "./server-expense-rates.js";
+import type { Database, Queryable } from "./database.js";
+import { findExpenseRevision } from "./server-expense-history.js";
+import { findExpenseOperation } from "./server-expense-store.js";
 import type { OtterApp, OtterEnv, OtterMiddleware } from "./server-http.js";
 import { parseRequestBody } from "./server-http.js";
-import { savePaymentRates } from "./server-payment-rates.js";
+import { runTripCommand } from "./server-ledger-command.js";
 import {
   archivedTripResponse,
   type BuildTripPayload,
@@ -38,64 +30,19 @@ import {
   sendError,
   todayDate,
 } from "./server-support.js";
-import { tripMutation } from "./server-trip-mutation.js";
+import { updateVisaSettlement } from "./server-trip-settings-store.js";
+import {
+  type DatedExpense,
+  key,
+  type VisaRates,
+} from "./server-visa-snapshot.js";
 
+export {
+  type ExpenseRateCandidate,
+  type VisaRates,
+  visaExpenseSnapshot,
+} from "./server-visa-snapshot.js";
 export type VisaSettlementOptions = { fetchRate?: typeof fetchVisaRate };
-export type VisaRates = Map<string, VisaExpenseRate>;
-type DatedExpense = Pick<
-  Expense,
-  | "currency"
-  | "expenseDate"
-  | "visaExchangeRate"
-  | "exchangeRate"
-  | "exchangeRateBridge"
->;
-export type ExpenseRateCandidate = { visa: VisaRates };
-const key = (expense: DatedExpense, target: Currency) =>
-  `${expense.currency}/${target}/${expense.expenseDate}`;
-
-export function visaExpenseSnapshot(
-  trip: Pick<
-    Trip,
-    "baseCurrency" | "visaSettlementEnabled" | "visaSettlementCurrency"
-  >,
-  expense: DatedExpense & Pick<Expense, "amountMinor">,
-  rates: VisaRates | undefined,
-): VisaExpenseRate | undefined {
-  const target = trip.visaSettlementEnabled
-    ? trip.visaSettlementCurrency
-    : undefined;
-  const separate = usesVisaSettlementRates(trip);
-  const existing = isVisaExpenseRate(
-    expense.visaExchangeRate,
-    expense.currency,
-    expense.expenseDate,
-    separate ? target : undefined,
-  )
-    ? expense.visaExchangeRate
-    : undefined;
-  if (!trip.visaSettlementEnabled) return existing;
-  if (!target) throw new ExpenseRateError("請選擇 Visa 結清貨幣");
-  const snapshot = separate
-    ? (existing ?? rates?.get(key(expense, target)))
-    : existing;
-  if (!separate && snapshot?.targetCurrency !== target) return existing;
-  try {
-    convertVisaExpenseMinor(
-      expense.amountMinor,
-      expense.currency,
-      expense.expenseDate,
-      snapshot,
-      target,
-    );
-  } catch {
-    throw new ExpenseRateError(
-      `無法取得 ${expense.expenseDate} ${expense.currency}/${target} Visa 匯率，請稍後再試`,
-      502,
-    );
-  }
-  return snapshot;
-}
 
 export function createVisaSettlementService(
   options: VisaSettlementOptions = {},
@@ -259,7 +206,7 @@ export function createVisaSettlementService(
   }
 
   async function prepareRequest(
-    pool: Pool,
+    pool: Queryable,
     context: Context<OtterEnv>,
   ): Promise<VisaRates> {
     const trip = await loadTripForUser(
@@ -279,11 +226,13 @@ export function createVisaSettlementService(
       context.req.method === "POST" &&
       !context.req.param("expenseId")
     ) {
-      const replay = await pool.query(
-        "SELECT 1 FROM expense_create_operations WHERE trip_id = $1 AND user_id = $2 AND operation_id = $3",
-        [trip.id, currentUser(context).id, operationId],
+      const replay = await findExpenseOperation(
+        pool,
+        trip.id,
+        currentUser(context).id,
+        operationId,
       );
-      if (replay.rowCount) return new Map();
+      if (replay) return new Map();
     }
     const body = requestBody(context);
     const expenses: DatedExpense[] = [...trip.expenses];
@@ -301,11 +250,13 @@ export function createVisaSettlementService(
       context.req.path.endsWith("/restore") &&
       typeof body.revisionId === "string"
     ) {
-      const result = await pool.query<{ snapshot: { expense: Expense } }>(
-        "SELECT snapshot FROM expense_revisions WHERE trip_id = $1 AND expense_id = $2 AND id = $3",
-        [trip.id, context.req.param("expenseId"), body.revisionId],
+      const revision = await findExpenseRevision(
+        pool,
+        trip.id,
+        context.req.param("expenseId") ?? "",
+        body.revisionId,
       );
-      const restored = result.rows[0]?.snapshot.expense;
+      const restored = revision?.snapshot.expense;
       if (restored) expenses.push(restored);
     } else {
       const existing = trip.expenses.find(
@@ -343,7 +294,7 @@ export type VisaSettlementService = ReturnType<
 
 export function registerVisaSettlementRoute(
   app: OtterApp,
-  pool: Pool,
+  pool: Database,
   mustBeSignedIn: OtterMiddleware,
   buildTripPayload: BuildTripPayload,
   service: VisaSettlementService,
@@ -402,57 +353,14 @@ export function registerVisaSettlementRoute(
           "目前無法取得 Visa 匯率，設定未變更，請稍後再試",
         );
       }
-      return tripMutation<"/api/trips/:tripId/visa-settlement">(
+
+      return runTripCommand(
+        context,
         pool,
-        async (context, client) => {
-          const user = currentUser(context);
-          const locked = await loadTripForUser(client, user.id, trip.id);
-          if (!locked) return sendError(context, 404, "找不到旅行");
-          if (locked.currentUserRole !== "owner")
-            return sendError(context, 403, "只有擁有者可管理旅行設定");
-          if (locked.archivedAt) return archivedTripResponse(context);
-          if (
-            enabled &&
-            locked.settlementPayments?.some((p) => p.currency !== target)
-          )
-            return sendError(context, 400, "既有付款紀錄必須使用所選結清貨幣");
-          const before = await captureExpenses(client, trip.id);
-          if (enabled) {
-            for (const expense of locked.expenses) {
-              const snapshot = visaExpenseSnapshot(
-                {
-                  ...locked,
-                  visaSettlementEnabled: true,
-                  visaSettlementCurrency: target,
-                },
-                expense,
-                rates,
-              );
-              if (target !== locked.baseCurrency)
-                await client.query(
-                  "UPDATE expenses SET visa_exchange_rate = $3 WHERE trip_id = $1 AND id = $2",
-                  [trip.id, expense.id, snapshot],
-                );
-            }
-          }
-          if (!enabled) await savePaymentRates(client, locked, rates);
-          await client.query(
-            "UPDATE trips SET visa_settlement_enabled = $2, visa_settlement_currency = $3 WHERE id = $1",
-            [trip.id, enabled, target],
-          );
-          await recordExpenseChanges(
-            client,
-            trip.id,
-            before,
-            user,
-            "visa_settlement",
-          );
-          const updated = await loadTripForUser(client, user.id, trip.id);
-          if (!updated)
-            throw new Error("Trip disappeared after Visa setting update");
-          return async () => context.json(await buildTripPayload(updated));
-        },
-      )(context);
+        buildTripPayload,
+        updateVisaSettlement,
+        { enabled, target, rates },
+      );
     },
   );
 }

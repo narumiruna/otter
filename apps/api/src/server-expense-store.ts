@@ -1,5 +1,5 @@
 import type { Expense } from "@narumitw/otter-core/settlement";
-import type { PoolClient } from "pg";
+import type { Queryable } from "./database.js";
 
 type ExpenseInsert = Pick<
   Expense,
@@ -19,7 +19,7 @@ type ExpenseInsert = Pick<
 
 // Callers own validation, IDs, timestamps, and the surrounding transaction.
 export async function insertExpense(
-  client: PoolClient,
+  client: Queryable,
   tripId: string,
   expense: ExpenseInsert,
 ): Promise<void> {
@@ -47,7 +47,7 @@ export async function insertExpense(
 }
 
 export async function insertExpenseParticipants(
-  client: PoolClient,
+  client: Queryable,
   tripId: string,
   expense: Pick<Expense, "id" | "participantIds" | "participantShares">,
 ): Promise<void> {
@@ -71,4 +71,55 @@ export async function insertExpenseParticipants(
       ],
     );
   }
+}
+
+export async function updateExpense(
+  db: Queryable,
+  tripId: string,
+  expense: Expense,
+  shouldReplaceSplits: boolean,
+) {
+  const updatedExpense = await db.query(
+    `UPDATE expenses
+           SET description = $1, amount_minor = $2, currency = $3, category = $4, tags = $5, paid_by_id = $6, expense_date = $7,
+               exchange_rate = $10, visa_exchange_rate = $11, exchange_rate_bridge = $12
+           WHERE trip_id = $8 AND id = $9`,
+    [
+      expense.description,
+      expense.amountMinor,
+      expense.currency,
+      expense.category ?? "其他",
+      expense.tags ?? [],
+      expense.paidById,
+      expense.expenseDate,
+      tripId,
+      expense.id,
+      expense.exchangeRate ?? null,
+      expense.visaExchangeRate ?? null,
+      expense.exchangeRateBridge ?? null,
+    ],
+  );
+  if (updatedExpense.rowCount !== 0 && shouldReplaceSplits) {
+    await db.query(
+      "DELETE FROM expense_participants WHERE trip_id = $1 AND expense_id = $2",
+      [tripId, expense.id],
+    );
+    await insertExpenseParticipants(db, tripId, expense);
+  }
+
+  return updatedExpense.rowCount !== 0;
+}
+
+export async function findExpenseOperation(
+  db: Queryable,
+  tripId: string,
+  userId: string,
+  operationId: string,
+) {
+  const prior = await db.query<{ request_hash: string; expense_id: string }>(
+    `SELECT request_hash, expense_id FROM expense_create_operations
+     WHERE trip_id = $1 AND user_id = $2 AND operation_id = $3`,
+    [tripId, userId, operationId],
+  );
+  return prior.rows.at(0);
 }

@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -26,6 +29,8 @@ jobs:
       DATABASE_URL: postgres://otter:otter_test_password@127.0.0.1:5432/otter_test
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -34,6 +39,7 @@ jobs:
       - run: npm run check
       - run: npm run migrate
       - run: node apps/api/dist/scripts/migrate.js
+      - run: node --import tsx scripts/smoke-cli.ts postgres
       - run: docker build --tag otter-ci .
       - name: Smoke production image
         run: |
@@ -43,16 +49,68 @@ jobs:
             --env PASSKEY_ORIGIN=http://127.0.0.1:17463 \
             otter-ci
           trap 'docker logs otter-ci-app; docker rm --force otter-ci-app' EXIT
-          wait_for_url() {
-            for _ in {1..30}; do
-              if curl --fail --silent "$1" >/dev/null; then
-                return 0
-              fi
-              sleep 1
-            done
-            return 1
-          }
-          wait_for_url http://127.0.0.1:17463/api/config
-          wait_for_url http://127.0.0.1:17463/
-          docker restart otter-ci-app
-          wait_for_url http://127.0.0.1:17463/api/config
+          node scripts/smoke-self-host.ts restart otter-ci-app
+      - name: Smoke bundled PostgreSQL and the default Compose entrypoint
+        env:
+          COMPOSE_PROJECT_NAME: otter-ci-postgres
+          OTTER_IMAGE: otter-ci
+        run: |
+          unset DATABASE_URL
+          trap 'docker compose logs; docker compose down --volumes' EXIT
+          docker compose up --detach --no-build --wait --wait-timeout 120
+          node scripts/smoke-self-host.ts compose restart otter
+
+  sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:sqlite
+      - run: node --import tsx scripts/smoke-cli.ts sqlite
+      - name: Migrate and smoke the standalone Node server
+        run: |
+          directory="$(mktemp -d "$RUNNER_TEMP/otter-sqlite.XXXXXX")"
+          export DATABASE_URL="sqlite://$directory/otter.sqlite"
+          npm run migrate
+          node apps/api/dist/scripts/migrate.js
+          setsid npm start &
+          server=$!
+          trap 'kill -- "-$server"' EXIT
+          node scripts/smoke-self-host.ts
+          test -s "$directory/otter.sqlite"
+      - name: Recreate the SQLite container with its original volume
+        env:
+          COMPOSE_FILE: compose.sqlite.yaml
+          COMPOSE_PROJECT_NAME: otter-ci-sqlite
+          OTTER_IMAGE: otter-ci
+        run: |
+          test "$(docker compose config --services)" = otter
+          trap 'docker compose logs; docker compose down --volumes' EXIT
+          docker compose up --build --detach --wait --wait-timeout 120
+          docker compose exec -T otter sh -ec 'test "$(id -u)" != 0 && test -s /data/otter.sqlite'
+          node scripts/smoke-self-host.ts compose up --no-build --detach --force-recreate --wait --wait-timeout 120
+
+  worker:
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run deploy:worker:dry-run
+      - run: npm run test:worker
+      - run: npm run build:cli
+      - run: node --import tsx scripts/smoke-cli.ts worker

@@ -44,6 +44,15 @@ CLI v3 changed its human-readable output to `Created git tags:`. The action does
 
 The adapter preserves a nonzero publish exit code, including partial publication. It removes its temporary report after the command exits. If npm publication succeeded but the tag push failed, a successful retry at the same release commit can create or report that commit's missing new-version tag. It does not use this retry rule for older unchanged versions. Do not blindly rerun a failed release or force-push tags. Check the registry and remote tag state first.
 
+## Deployment targets
+
+A Web tag can start the existing PostgreSQL Compose deployment only. Neither a tag nor a manual run of Deploy updates SQLite or Cloudflare. The npm release does not transfer site data.
+
+1. For each self-hosted site, the operator must test the upgrade and restore with a separate copy of its database. Keep the original origin, volume, and key.
+2. For the Worker, run `npm run deploy:worker:dry-run` and `npm run test:worker` locally. These checks do not deploy or require cloud credentials.
+   - Only an authorized operator can run tests on Cloudflare. Use separate test resources, never the production R2 bucket `otter`.
+   - Real costs, recovery, and Passkeys are not yet verified. Follow the [operator handoff](deployment.md#cloudflare-workers) before requesting separate deployment approval. This does not block self-hosted releases.
+
 ## Historical tag recovery
 
 Some earlier successful workflow runs created local tags without pushing them. The first publish after this fix can therefore stop with `Missing historical tags`. This is a safety check, not a token failure.

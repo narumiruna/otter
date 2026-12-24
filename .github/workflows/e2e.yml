@@ -1,6 +1,8 @@
 name: E2E
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       isolated_ai_settings:
@@ -33,6 +35,8 @@ jobs:
       DATABASE_URL: postgres://otter:otter_test_password@127.0.0.1:5432/otter_test
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 26
@@ -41,6 +45,44 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run migrate
       - run: npm run test:e2e -- --workers=1
+
+  sqlite:
+    if: ${{ !inputs.isolated_ai_settings }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run against a new SQLite file
+        run: |
+          directory="$(mktemp -d "$RUNNER_TEMP/otter-e2e.XXXXXX")"
+          export DATABASE_URL="sqlite://$directory/otter.sqlite"
+          npm run migrate
+          npm run test:e2e -- --workers=1
+          test -s "$directory/otter.sqlite"
+
+  worker:
+    if: ${{ !inputs.isolated_ai_settings }}
+    runs-on: ubuntu-latest
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: OTTER_E2E_WORKER=1 npm run test:e2e -- --workers=1
 
   ai-settings-isolation:
     if: ${{ inputs.isolated_ai_settings }}

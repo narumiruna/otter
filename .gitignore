@@ -12,3 +12,11 @@ test-results/
 *.tsbuildinfo
 .vite/
 data/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+.wrangler/
+.dev.vars*

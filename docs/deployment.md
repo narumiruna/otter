@@ -1,5 +1,15 @@
 # 部署與安全設定
 
+## 選擇站台
+
+1. [PostgreSQL 自架](#docker-compose) 是預設方式。既有站台沿用原本的 Compose project、`otter-dev-postgres` volume 或外部資料庫。
+2. [SQLite 自架](#sqlite-自架) 適用於單一實例與本機持久磁碟。兩種自架方式共用 Node.js image，不需要 Wrangler、Cloudflare 帳號或 R2。
+3. [Cloudflare Workers](#cloudflare-workers) 是另一個部署。可在本機模擬，尚未完成正式環境驗收。
+
+每站使用一個資料來源、獨立憑證及一個公開 HTTPS origin。並行部署時分開資料目錄、port 與 hostname；只換 port 不能隔離 cookie。帳號、Session、分享連結、帳本與離線操作不跨站同步。修改 `DATABASE_URL` 或 DNS 不會搬移資料；產品 JSON 只能複製群組，不是整站備份。
+
+升級前由該站維護者保留舊版本、完整備份與另存的金鑰，先在隔離副本演練升級及回復，再核准切換。驗收失敗立即停寫；只能退回可讀取目前 schema 的版本。已接受新寫入時先核對並銜接資料，不可用舊備份覆蓋現況，也不可切到另一個站台。跨後端搬遷須另訂保留 ID、歷史、權限、收據、去重紀錄與 Passkey RP ID 的計畫及停寫窗口。
+
 ## Docker Compose
 
 啟動 app 與 PostgreSQL：
@@ -34,31 +44,110 @@ docker compose up --detach --build --no-deps otter
 
 `--no-deps` 可避免 Compose 啟動及等待未使用的 bundled PostgreSQL；若省略此選項，Compose 仍會啟動 `postgres` service。
 
+升級時先[備份並演練回復](#備份與回復)，再用原設定重建 app。若 migration 失敗，檢查原 DB 連線、權限及[歷史匯率切換條件](visa-rate-cutover.md)，修正後重跑。不要以 `docker compose down -v` 回退。
+
+## SQLite 自架
+
+從 repository root 擇一執行：
+
+1. Docker Compose（只啟動 `otter`，不用 `POSTGRES_PASSWORD`）：
+
+   ```bash
+   docker compose -p otter-sqlite -f compose.sqlite.yaml up --build
+   ```
+
+   預設開啟 <http://localhost:17463>。需要另一個 host port 時設定 `OTTER_PORT`。容器固定使用 `sqlite:///data/otter.sqlite`；`otter-sqlite-data` 掛載整個 `/data`，須允許非 root 的 `node` 使用者讀寫。
+2. Node.js 26（不需 Docker，資料目錄須在 repository 外）：
+
+   ```bash
+   npm ci
+   npm run build
+   mkdir -p -m 700 "$HOME/otter-data"
+   DATABASE_URL="sqlite://$HOME/otter-data/otter.sqlite" npm start
+   ```
+
+`npm start` 與容器啟動時都先套用 migrations，再提供 Web 與 API。只遷移不啟動時，使用相同的 `DATABASE_URL` 執行 `npm run migrate`。SQLite 將收據以 BLOB 存在同一資料庫。只支援單一 app 實例，不可用網路檔案系統或多副本共寫。
+
+升級前停寫並備份，停止舊實例後再升級。沿用相同 project、Compose 檔與 volume，或原本的絕對路徑，重新建置並啟動。核對 log 是開啟既有檔案而非建立新檔。若意外出現空庫，立即停機並找回原掛載。若啟動失敗，檢查路徑、寫入權限、空間、鎖定及 schema 版本。損壞或版本過新時保留原始檔案，不要刪檔重建或改用其他後端。
+
+### SQLite 備份與還原
+
+使用 Node.js 26 的 `node:sqlite` backup API 建立一致快照。**不可只複製執行中資料庫的主檔**，已提交資料可能仍在 WAL。以下在直接執行 Node 的主機上操作；每次新建私人目錄，任一步驟失敗即停止。
+
+```bash
+set -e
+umask 077
+snapshot="$(mktemp -d "$HOME/otter-backup.XXXXXX")/otter.sqlite"
+node --input-type=module - "$HOME/otter-data/otter.sqlite" "$snapshot" <<'JS'
+import { backup, DatabaseSync } from "node:sqlite";
+process.umask(0o077);
+const db = new DatabaseSync(process.argv[2], { readOnly: true });
+try {
+  await backup(db, process.argv[3]);
+} finally {
+  db.close();
+}
+JS
+```
+
+Compose 可將上例 `node` 行換成 `docker compose -p otter-sqlite -f compose.sqlite.yaml exec -T otter node --input-type=module - /data/otter.sqlite /tmp/otter-backup.sqlite <<'JS'`，沿用同一段 JS。先確認容器內目的檔不存在。成功後用 `docker compose -p otter-sqlite -f compose.sqlite.yaml cp otter:/tmp/otter-backup.sqlite "$snapshot"` 取出快照並移除容器內的副本。將快照加密保存於另一個儲存裝置，金鑰分開保管。
+
+還原時先停止寫入實例，保留原目錄（含對應的 `-wal`、`-shm`）。在隔離主機使用與備份相容的版本，將 `snapshot` 指向解密後的快照，不要混入原目錄的 WAL：
+
+```bash
+set -e
+restore="$(mktemp -d "$HOME/otter-restore.XXXXXX")"
+install -m 600 "$snapshot" "$restore/otter.sqlite"
+DATABASE_URL="sqlite://$restore/otter.sqlite" npm run migrate
+DATABASE_URL="sqlite://$restore/otter.sqlite" npm start
+```
+
+SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`，須分別為 `ok` 與無違規列。確認檔案權限、帳目、歷史、收據、Session、撤權狀態與離線操作重播不重複記帳，再切回服務。Compose 還原時先將驗證過的快照置於新的空 volume，確認 `/data/otter.sqlite` 屬於 `node`，再啟動 app。
+
+## Cloudflare Workers
+
+只在本機驗證：安裝 npm dependencies 後執行 `npm run dev:worker`，或執行 `npm run deploy:worker:dry-run` 檢查打包。兩者都不部署，不需雲端憑證。Wrangler 在本機模擬 SQLite-backed Durable Objects 與 R2，勿啟用 remote bindings。線上架構不需常駐 Node.js、Docker、PostgreSQL 或 D1。
+
+- Workers Static Assets 提供 `apps/web/dist`；`/share/:token`、`/device` 導向 SPA。Hono 處理 `/api`、`/api/*` 與 `/mcp`，未知 API 不應回傳 SPA。
+- `ACCOUNTS` 的全域 `AccountRegistry` 管理身分、憑證、名稱保留及索引。每個群組有一個 `TRIPS` 的 `TripLedger`，負責帳本、權限、分享有效性、歷史與收據參照。索引只供查找，不授予權限。
+  - 跨物件操作不是單一交易。清單延遲或名稱暫時被占用時，先查 Ledger 與 alarm；alarm 會補送版本化索引事件，並向 Ledger 核對逾期的名稱保留。不要手動釋放名稱或重建帳本。
+- `RECEIPTS` 只透過授權 API 存取私有 R2。上傳失敗時核對目前版本，只補傳收據。未引用的物件保留 31 天後才可由 alarm 清理，不能用 bucket 到期規則提前刪除。保留期不是備份。
+
+### 管理者交接與回復
+
+每個 API 請求先到 Registry。列出群組會對每個候選 Ledger 各查一次最新權限與摘要；讀一個群組通常經過兩個 DO，寫入還需要索引確認。此設計不適合直接假設為低用量：載入帳本及保留修改歷史會讀取整份明細。以本機 10,000 筆支出的 fixture 為例，新增一筆約讀取 95 萬列、寫入 21 列（兩個 DO 的 SQL cursor 統計，不含 KV 和初始化）。這是本機負載參考，不是帳單或正式平台容量保證。自架 SQLite 的同步查詢也會暫停其他請求；大型或高併發服務應先測量，必要時選 PostgreSQL。
+
+1. 本機驗收通過後，僅限獲授權的 Cloudflare 帳號與網域管理者在**獨立測試資源**演練。指定不同的 Worker、DO namespaces、私有測試 R2、可信 HTTPS origin 及測試金鑰。不得沿用正式 bindings。正式設定的 `RECEIPTS` 指向既有 bucket `otter`；先確認帳號、用途與非公開存取，不可寫入測試資料。
+2. 升級時保留部署識別、DO class 名稱與既有 Wrangler migration 歷史。分別驗證 class migration 與每個物件的 SQLite schema 升級、重跑及重啟。不要對 DO 執行 Node 的 `npm run migrate`。
+3. 備份及復原前先停寫、暫停物件清理，對齊 Registry、所有 Ledger、待送事件與 R2 的備份時間。單一 DO 的[時間點復原](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)不是全站快照。先在隔離環境重建索引，核對刪除版本、撤權、離線去重和每筆收據對應的 R2 物件，再恢復寫入與清理。
+4. **實機 Passkey、雲端回復與實際費用尚未驗證。** 管理者須測試登入、記帳、大型匯入與外部 provider，量測 CPU、DO 讀寫及 R2 用量，依 [Workers 計價](https://developers.cloudflare.com/workers/platform/pricing/)、[DO 計價](https://developers.cloudflare.com/durable-objects/platform/pricing/)及[平台限制](https://developers.cloudflare.com/durable-objects/platform/limits/)確認方案。未通過不得正式啟用；發布須另行核准，不影響自架發行。
+
 ## 環境變數
 
 | 變數 | 用途 |
 | --- | --- |
-| `DATABASE_URL` | 使用外部 PostgreSQL；搭配 Compose 時使用上述 `--no-deps otter` command。未設定時，container 會由 `POSTGRES_PASSWORD` 組成 Compose database URL。 |
+| `DATABASE_URL` | Node 使用 `postgres://`、`postgresql://` 或 `sqlite:///絕對路徑`。僅預設 PostgreSQL Compose 在未設定時由 `POSTGRES_PASSWORD` 組成 URL。Worker 使用 bindings。 |
 | `ENCRYPTION_KEY` | Optional 32-byte key encoded as exactly 64 hexadecimal characters for AI provider credential encryption. Uppercase and lowercase letters are accepted; Base64, prefixes, and whitespace are not. An absent or invalid key disables new AI connections, not the application. Keep the same key across restarts. See [AI settings](ai-settings.md). |
-| `POSTGRES_PASSWORD` | Compose PostgreSQL 密碼；正式環境必須明確設定。 |
+| `POSTGRES_PASSWORD` | 內建 PostgreSQL 密碼；正式環境必須明確設定。 |
 | `PASSKEY_ORIGIN` | WebAuthn 與 MCP 的可信任公開 origin，只能包含 scheme、hostname 與選填 port。除 `localhost` 外必須使用 HTTPS。MCP 未設定此值時使用 API request URL 的 origin，不信任 forwarded headers。 |
 | `PASSKEY_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供 Passkey request rate limiting 使用。預設 `false`。 |
 | `DEVICE_AUTH_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供 device authorization rate limiting 使用。預設 `false`。 |
 | `PASSWORD_AUTH_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供密碼註冊及登入 rate limiting 使用。預設 `false`。 |
 | `COOKIE_SECURE` | Production 預設為 secure。只在可信任的 HTTP 測試環境設為 `false`。 |
-| `PORT` | App port，預設 `17463`。 |
+| `PORT` | Node production app port，預設 `17463`。 |
+| `OTTER_PORT` | 僅設定 SQLite Compose 的 host port，預設 `17463`。 |
 
-不要提交 `.env*`、資料庫 dumps 或 credentials。`.env.example` 只包含本機開發預設值。
+不要提交 `.env*`、`.dev.vars`、資料庫、WAL／SHM、dumps、`.wrangler/` 狀態、收據或 credentials。`.env.example` 只包含本機開發預設值。下列編號 migrations 均指 PostgreSQL。
 
 ## AI account connections (migrations 025 and 026)
 
-Apply `025_user_ai_settings.sql` and `026_user_ai_credentials.sql` before deploying the AI account backend. No model requests are made. API-key login saves a key locally; it does not verify the key with the provider. Browser login state is process-local and expires after 10 minutes. Run one API instance. See [AI settings](ai-settings.md) for the login API, provider restrictions, key generation, and cancellation.
+Apply `025_user_ai_settings.sql` and `026_user_ai_credentials.sql` before deploying the AI account backend. No model requests are made. API-key login saves a key locally; it does not verify the key with the provider. Pending logins expire after 10 minutes. A restart or eviction of `AccountRegistry` can interrupt them. Run one self-hosted API instance. See [AI settings](ai-settings.md) for the login API, provider restrictions, key generation, and cancellation.
 
 For a new installation, generate `ENCRYPTION_KEY` once with `openssl rand -hex 32`, save it in protected durable storage, and supply the same 64-character hex value at every deployment. Compose forwards this optional host variable. Do not generate a key during startup. There is no plaintext or temporary-key fallback. For the GitHub Deploy workflow, configure the optional `ENCRYPTION_KEY` repository secret; the workflow checks its hex format before starting containers and forwards it to Compose. An invalid nonempty secret stops deployment without printing its value. An absent secret disables new connections but does not stop the application.
 
 If an existing installation uses Base64, convert the same 32 key bytes to hex before deploying this version. Keep existing hex keys unchanged. This changes only the encoding, not the key or stored credentials. For rollback to the previous API, encode the same bytes as Base64 again. See [Upgrade from Base64](ai-settings.md#upgrade-from-base64).
 
-Back up the key separately from PostgreSQL and test a restore with the matching key. Losing or replacing the key prevents decryption of existing credentials. Do not rotate it without a controlled re-encryption procedure or an explicit decision to remove connections and require login again. On rollback, retain the additive tables and durable key, stop new logins, and deploy the previous API/Web pair. Do not run old and new API instances together. Disconnect deletes Otter's copy but does not revoke the provider's token. No cookie format changes are required. Use HTTPS and preserve the public Host header through the reverse proxy; forwarded host headers are not trusted for AI mutations.
+Back up the key separately from application data and test a restore with the matching key. Losing or replacing the key prevents decryption of existing credentials. Do not rotate it without a controlled re-encryption procedure or an explicit decision to remove connections and require login again. On rollback, retain the additive tables and durable key, stop new logins, and deploy the previous API/Web pair. Do not run old and new API instances together. Disconnect deletes Otter's copy but does not revoke the provider's token. No cookie format changes are required. Use HTTPS and preserve the public Host header through the reverse proxy; forwarded host headers are not trusted for AI mutations.
 
 ## Streamable HTTP MCP
 
@@ -79,9 +168,9 @@ Do not prune operation rows while offline clients might retry: they live until t
 
 ## Password auth rate limiting
 
-密碼註冊與登入使用 60 秒的 in-memory fixed window。每個 client 的註冊上限為 5 次、登入上限為 10 次；單一 process 的全域上限分別為 30 次與 120 次。超限時 API 回傳 `429` 與 `Retry-After`。格式錯誤的要求也會計數，避免繞過限制後消耗驗證資源。
+Node 的密碼註冊與登入使用 60 秒的 in-memory fixed window。每個 client 的註冊上限為 5 次、登入上限為 10 次；單一 process 的全域上限分別為 30 次與 120 次。超限時 API 回傳 `429` 與 `Retry-After`。格式錯誤的要求也會計數，避免繞過限制後消耗驗證資源。
 
-Limiter state 會在 process restart 後重置，且不會在多個 app instances 之間共享。目前單一 Compose app service 適用此設計；若改成多 instance 部署，需先改用共享 rate-limit store。
+Node 的 limiter state 會在 process restart 後重置，且不會在多個 app instances 之間共享。目前單一 Compose app service 適用此設計；若改成多 instance 部署，需先改用共享 rate-limit store。Worker 將限流狀態保存在 `AccountRegistry` 的持久儲存。
 
 ## Passkey 與 proxy
 
@@ -97,7 +186,7 @@ Passkey 會驗證 WebAuthn relying party 與瀏覽器 origin。Relying party ID 
 
 ## 可編輯分享連結
 
-`016_edit_share_links.sql` 為既有唯讀連結補上 `readonly` 權限，並加入兩種可編輯模式；不修改 session cookie、Bearer token 或環境變數。登入後編輯連結需要一般瀏覽器 session，成功加入後會建立長期協作者關係；撤銷連結不會移除既有成員。免登入編輯連結使用每個群組專用的高熵 token，僅在同群組 API 的 `X-Otter-Share-Token` header 驗證，不能取得帳號權限或修改擁有者設定。資料庫只儲存 token hash；不在 cookie 或本機儲存連結憑證。請用 HTTPS 發送連結；撤銷連結會刪除對應的無密碼客體帳號與編輯權限，資料庫過期時間同樣在每次請求檢查。已瀏覽或下載的資料無法因撤銷而收回。
+`016_edit_share_links.sql` 為既有唯讀連結補上 `readonly` 權限，並加入兩種可編輯模式；不修改 session cookie、Bearer token 或環境變數。登入後編輯連結需要一般瀏覽器 session，成功加入後會建立長期協作者關係；撤銷連結不會移除既有成員。免登入編輯連結使用每個群組專用的高熵 token，僅在同群組 API 的 `X-Otter-Share-Token` header 驗證，不能取得帳號權限或修改擁有者設定。以 token hash 驗證連結；migration 029 起另保存新連結的原始 token 供擁有者取回。資料庫及備份須視為機密，不在 cookie 或本機儲存連結憑證。請用 HTTPS 發送連結；撤銷連結會刪除對應的無密碼客體帳號與編輯權限，資料庫過期時間同樣在每次請求檢查。已瀏覽或下載的資料無法因撤銷而收回。
 
 ## 支出歷史切換與回復
 
@@ -142,7 +231,7 @@ Migration 中途失敗由 runner transaction rollback。新版若已接受寫入
 
 `.github/workflows/deploy.yml` 只在 push 符合 `@narumitw/otter-web@*` 的 tag（例如 `@narumitw/otter-web@0.4.0`）時自動部署該 tag 指向的 commit，也支援手動觸發。Push 到 `main` 或其他 package 的 tag 不會觸發自動部署。
 
-GitHub 不會讓 `GITHUB_TOKEN` 建立的 tag push 觸發其他 workflows。目前 Changesets Release workflow 使用此 token，因此它建立的 Web tag 不會自動觸發 Deploy。若需透過 tag push 自動部署，須由使用者推送新 tag，或使用具備 repository contents 寫入權限的 GitHub App token／PAT 建立並推送新 tag；否則請手動觸發 Deploy 並選擇該 tag。
+GitHub 不會讓 `GITHUB_TOKEN` 建立的 tag push 觸發其他 workflows。目前 [Changesets Release](releasing.md) 使用 `PAT_TOKEN`，推送 Web tag 可觸發 Deploy。自動與手動 Deploy 都只部署內建 PostgreSQL 的 Compose，不會更新 SQLite 或 Cloudflare。
 
 Runner 與 repository 必須設定：
 

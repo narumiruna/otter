@@ -1,6 +1,11 @@
 import type { ExpenseCategory } from "@narumitw/otter-core/expense-metadata";
 import type { Currency } from "@narumitw/otter-core/money";
-import type { Pool as PgPool, PoolClient } from "pg";
+import {
+  type Database,
+  forUpdate,
+  type Queryable,
+  withTransaction,
+} from "./database.js";
 import {
   captureExpenses,
   recordExpenseChanges,
@@ -581,7 +586,7 @@ export function developmentAdminCredentials(
 }
 
 export async function ensureDevelopmentAdmin(
-  pool: PgPool,
+  pool: Database,
   credentials: DevelopmentAdminCredentials,
 ): Promise<string> {
   const result = await pool.query<{ id: string }>(
@@ -607,26 +612,22 @@ export async function ensureDevelopmentAdmin(
 }
 
 export async function ensureDevelopmentFixtures(
-  pool: PgPool,
+  pool: Database,
   userId: string,
+  onlyTrip?: string,
 ): Promise<void> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  await withTransaction(pool, async (client) => {
     for (const trip of developmentTrips) {
-      await insertDevelopmentTrip(client, trip, userId);
+      if (!onlyTrip || trip.id === onlyTrip)
+        await insertDevelopmentTrip(client, trip, userId);
     }
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
 
+export const developmentTripIds = developmentTrips.map((trip) => trip.id);
+
 async function insertDevelopmentTrip(
-  client: PoolClient,
+  client: Queryable,
   trip: DevelopmentTrip,
   userId: string,
 ): Promise<void> {
@@ -644,7 +645,7 @@ async function insertDevelopmentTrip(
       trip.archivedAt,
     ],
   );
-  await client.query("SELECT id FROM trips WHERE id = $1 FOR UPDATE", [
+  await client.query(`SELECT id FROM trips WHERE id = $1${forUpdate(client)}`, [
     trip.id,
   ]);
   const before = await captureExpenses(client, trip.id);

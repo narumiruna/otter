@@ -305,8 +305,16 @@ test("consequential settings preview without mutating until apply", async ({
     .locator(".section-navigation")
     .getByRole("link", { name: "群組偏好", exact: true })
     .click();
-  await page.getByLabel("JPY → TWD").fill("0.22");
-  await expect(page.getByText(/手動匯率只影響新的換算快照/)).toBeVisible();
+  await expect(page.getByLabel("JPY → TWD")).toHaveCount(0);
+  const visa = page.locator("details").filter({ hasText: "Visa 匯率結清" });
+  const currency = visa.getByRole("combobox", { name: "結清貨幣" });
+  await expect(currency).toHaveValue("TWD");
+  await currency.selectOption("JPY");
+  await expect(currency).toHaveValue("JPY");
+  await expect(
+    visa.getByRole("button", { name: "預覽完成，套用變更" }),
+  ).toBeEnabled();
+  await expect(visa.getByText(/每筆支出依支出日期的 Visa 匯率/)).toBeVisible();
   expect(settingMutations).toBe(0);
 
   await page

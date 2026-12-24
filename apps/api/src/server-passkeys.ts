@@ -13,25 +13,31 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
-import type { Pool as PgPool, QueryResult, QueryResultRow } from "pg";
+import { generateChallenge } from "@simplewebauthn/server/helpers";
+import { type Database, isUniqueViolation } from "./database.js";
 import type { OtterApp, OtterMiddleware } from "./server-http.js";
 import { parseRequestBody, requestRemoteAddress } from "./server-http.js";
+import {
+  authenticatePasskey,
+  consumeChallenge,
+  findSignupChallenge,
+  finishPasskeySignup,
+  insertPasskey,
+  listPasskeys,
+  registeredCredentials,
+  removePasskey,
+  reservePasskeySignup,
+  saveChallenge,
+} from "./server-passkey-store.js";
 import { createFixedWindowRateLimiter } from "./server-rate-limit.js";
 import {
-  createSession,
   currentUser,
-  findUserByUsername,
-  isPgCode,
-  makeId,
   requestBody,
   sendError,
   setSessionCookie,
   stringField,
-  withTransaction,
 } from "./server-support.js";
-import { lockUsernameClaim } from "./server-username-reservations.js";
 
-const challengeLifetimeMs = 5 * 60 * 1000;
 const authenticationOptionsRateLimitWindowMs = 60 * 1000;
 const authenticationOptionsPerClientLimit = 10;
 const authenticationOptionsGlobalLimit = 120;
@@ -50,44 +56,6 @@ export type PasskeyVerifiers = {
 export type PasskeyRouteOptions = {
   relyingParty?: PasskeyRelyingParty;
   verifiers?: PasskeyVerifiers;
-};
-
-type Queryable = {
-  query<Row extends QueryResultRow = QueryResultRow>(
-    text: string,
-    values?: unknown[],
-  ): Promise<QueryResult<Row>>;
-};
-
-type PasskeyRow = {
-  backed_up: boolean;
-  counter: string | number;
-  created_at: Date | string;
-  credential_id: string;
-  device_type: "multiDevice" | "singleDevice";
-  last_used_at: Date | string | null;
-  public_key: Buffer;
-  transports: string[];
-  user_id: string;
-};
-
-type PublicPasskeyRow = Pick<
-  PasskeyRow,
-  "backed_up" | "created_at" | "credential_id" | "device_type" | "last_used_at"
->;
-
-type SignupChallengeRow = {
-  id: string;
-  challenge: string;
-  username: string;
-  user_id: string;
-};
-
-type ChallengeRow = {
-  ceremony: "authentication" | "registration";
-  challenge: string;
-  expires_at: Date | string;
-  user_id: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -175,98 +143,9 @@ export function resolvePasskeyRelyingParty(
   };
 }
 
-async function saveChallenge(
-  db: Queryable,
-  ceremony: ChallengeRow["ceremony"],
-  challenge: string,
-  userId: string | null,
-): Promise<string> {
-  await db.query("DELETE FROM passkey_challenges WHERE expires_at <= now()");
-  const id = makeId("passkey_challenge");
-  await db.query(
-    `INSERT INTO passkey_challenges (id, challenge, ceremony, user_id, expires_at)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (user_id) WHERE ceremony = 'registration'
-     DO UPDATE SET id = EXCLUDED.id,
-                   challenge = EXCLUDED.challenge,
-                   expires_at = EXCLUDED.expires_at,
-                   created_at = now()`,
-    [
-      id,
-      challenge,
-      ceremony,
-      userId,
-      new Date(Date.now() + challengeLifetimeMs).toISOString(),
-    ],
-  );
-  return id;
-}
-
-async function insertPasskey(
-  db: Queryable,
-  userId: string,
-  registrationInfo: NonNullable<
-    Awaited<ReturnType<typeof verifyRegistrationResponse>>["registrationInfo"]
-  >,
-): Promise<void> {
-  await db.query(
-    `INSERT INTO passkeys (
-       credential_id, user_id, public_key, counter, transports,
-       device_type, backed_up
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [
-      registrationInfo.credential.id,
-      userId,
-      Buffer.from(registrationInfo.credential.publicKey),
-      registrationInfo.credential.counter,
-      registrationInfo.credential.transports ?? [],
-      registrationInfo.credentialDeviceType,
-      registrationInfo.credentialBackedUp,
-    ],
-  );
-}
-
-async function consumeChallenge(
-  db: Queryable,
-  id: string,
-  ceremony: ChallengeRow["ceremony"],
-  userId: string | null,
-): Promise<string | undefined> {
-  const result = await db.query<Pick<ChallengeRow, "challenge">>(
-    `DELETE FROM passkey_challenges
-     WHERE id = $1
-       AND ceremony = $2
-       AND user_id IS NOT DISTINCT FROM $3
-       AND expires_at > now()
-     RETURNING challenge`,
-    [id, ceremony, userId],
-  );
-  return result.rows[0]?.challenge;
-}
-
-function numericCounter(value: string | number): number {
-  const counter = Number(value);
-  if (!Number.isSafeInteger(counter) || counter < 0) {
-    throw new Error("Invalid passkey counter in database");
-  }
-  return counter;
-}
-
-function publicPasskey(row: PublicPasskeyRow) {
-  return {
-    backedUp: row.backed_up,
-    createdAt: new Date(row.created_at).toISOString(),
-    deviceType: row.device_type,
-    id: row.credential_id,
-    lastUsedAt: row.last_used_at
-      ? new Date(row.last_used_at).toISOString()
-      : null,
-  };
-}
-
 export function registerPasskeyRoutes(
   app: OtterApp,
-  pool: PgPool,
+  pool: Database,
   mustHaveBrowserSession: OtterMiddleware,
   routeOptions: PasskeyRouteOptions = {},
 ) {
@@ -274,17 +153,43 @@ export function registerPasskeyRoutes(
     verifyAuthentication: verifyAuthenticationResponse,
     verifyRegistration: verifyRegistrationResponse,
   };
+  async function verifyRegistration(
+    response: RegistrationResponseJSON,
+    challenge: string,
+    relyingParty: PasskeyRelyingParty,
+  ) {
+    try {
+      const verification = await verifiers.verifyRegistration({
+        expectedChallenge: challenge,
+        expectedOrigin: relyingParty.origin,
+        expectedRPID: relyingParty.rpID,
+        requireUserVerification: true,
+        response,
+      });
+      return verification.verified ? verification.registrationInfo : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   const rateLimitOptions = {
     globalLimit: authenticationOptionsGlobalLimit,
     perClientLimit: authenticationOptionsPerClientLimit,
     trustProxy: process.env.PASSKEY_TRUST_PROXY === "true",
     windowMs: authenticationOptionsRateLimitWindowMs,
   };
-  const limitAuthenticationOptions =
-    createFixedWindowRateLimiter(rateLimitOptions);
-  const limitSignupOptions = createFixedWindowRateLimiter(rateLimitOptions);
-  const limitRegistrationOptions =
-    createFixedWindowRateLimiter(rateLimitOptions);
+  const limitAuthenticationOptions = createFixedWindowRateLimiter(
+    rateLimitOptions,
+    pool.rateLimits,
+  );
+  const limitSignupOptions = createFixedWindowRateLimiter(
+    rateLimitOptions,
+    pool.rateLimits,
+  );
+  const limitRegistrationOptions = createFixedWindowRateLimiter(
+    rateLimitOptions,
+    pool.rateLimits,
+  );
 
   app.post(
     "/api/auth/passkey/register/options",
@@ -308,64 +213,28 @@ export function registerPasskeyRoutes(
         context.req.raw,
         routeOptions.relyingParty,
       );
-      await pool.query(
-        "DELETE FROM passkey_signup_challenges WHERE expires_at <= now()",
+      const pending = await reservePasskeySignup(
+        pool,
+        normalizedUsername,
+        Buffer.from(await generateChallenge()).toString("base64url"),
+        retryChallengeId,
       );
-      const ceremony = await withTransaction(pool, async (client) => {
-        await lockUsernameClaim(client, normalizedUsername);
-        await client.query(
-          `DELETE FROM passkey_signup_challenges
-           WHERE username = $1 AND expires_at <= now()`,
-          [normalizedUsername],
-        );
-        if (await findUserByUsername(client, normalizedUsername))
-          return undefined;
-        const existing = await client.query<SignupChallengeRow>(
-          `SELECT id, challenge, username, user_id FROM passkey_signup_challenges
-           WHERE username = $1 AND expires_at > now()`,
-          [normalizedUsername],
-        );
-        const pending = existing.rows[0];
-        if (pending && pending.id !== retryChallengeId) return undefined;
-        const userId = pending?.user_id ?? makeId("user");
-        const options = await generateRegistrationOptions({
-          attestationType: "none",
-          authenticatorSelection: {
-            residentKey: "required",
-            userVerification: "required",
-          },
-          ...(pending
-            ? {
-                challenge: new Uint8Array(
-                  Buffer.from(pending.challenge, "base64url"),
-                ),
-              }
-            : {}),
-          rpID: relyingParty.rpID,
-          rpName: relyingParty.rpName,
-          userDisplayName: normalizedUsername,
-          userID: new TextEncoder().encode(userId),
-          userName: normalizedUsername,
-        });
-        const challengeId = pending?.id ?? makeId("passkey_signup");
-        if (!pending) {
-          await client.query(
-            `INSERT INTO passkey_signup_challenges (id, challenge, username, user_id, expires_at)
-             VALUES ($1, $2, $3, $4, $5)`,
-            [
-              challengeId,
-              options.challenge,
-              normalizedUsername,
-              userId,
-              new Date(Date.now() + challengeLifetimeMs).toISOString(),
-            ],
-          );
-        }
-        return { challengeId, options };
-      });
-      if (!ceremony)
+      if (!pending)
         return sendError(context, 409, "這個 Username 正在註冊中或已註冊");
-      return context.json(ceremony);
+      const options = await generateRegistrationOptions({
+        attestationType: "none",
+        authenticatorSelection: {
+          residentKey: "required",
+          userVerification: "required",
+        },
+        challenge: new Uint8Array(Buffer.from(pending.challenge, "base64url")),
+        rpID: relyingParty.rpID,
+        rpName: relyingParty.rpName,
+        userDisplayName: normalizedUsername,
+        userID: new TextEncoder().encode(pending.user_id),
+        userName: normalizedUsername,
+      });
+      return context.json({ challengeId: pending.id, options });
     },
   );
 
@@ -378,13 +247,8 @@ export function registerPasskeyRoutes(
       );
       if (!submitted)
         return sendError(context, 400, "Passkey 註冊回應格式錯誤");
-      const existing = await pool.query<Pick<SignupChallengeRow, "username">>(
-        `SELECT username FROM passkey_signup_challenges
-         WHERE id = $1 AND expires_at > now()`,
-        [submitted.challengeId],
-      );
-      const username = existing.rows[0]?.username;
-      if (!username) {
+      const pending = await findSignupChallenge(pool, submitted.challengeId);
+      if (!pending) {
         return sendError(context, 400, "Passkey 註冊要求已失效，請重新嘗試");
       }
       const relyingParty = resolvePasskeyRelyingParty(
@@ -392,41 +256,13 @@ export function registerPasskeyRoutes(
         routeOptions.relyingParty,
       );
       try {
-        const outcome = await withTransaction(pool, async (client) => {
-          await lockUsernameClaim(client, username);
-          const result = await client.query<SignupChallengeRow>(
-            `DELETE FROM passkey_signup_challenges
-             WHERE id = $1 AND expires_at > now()
-             RETURNING id, challenge, username, user_id`,
-            [submitted.challengeId],
-          );
-          const pending = result.rows[0];
-          if (!pending) return { status: "expired" as const };
-          let verification: Awaited<
-            ReturnType<typeof verifyRegistrationResponse>
-          >;
-          try {
-            verification = await verifiers.verifyRegistration({
-              expectedChallenge: pending.challenge,
-              expectedOrigin: relyingParty.origin,
-              expectedRPID: relyingParty.rpID,
-              requireUserVerification: true,
-              response: submitted.response,
-            });
-          } catch {
-            return { status: "invalid" as const };
-          }
-          if (!verification.verified) return { status: "invalid" as const };
-          const { registrationInfo } = verification;
-          await client.query(
-            `INSERT INTO users (id, name, username, password_hash)
-             VALUES ($1, $2, $2, NULL)`,
-            [pending.user_id, pending.username],
-          );
-          await insertPasskey(client, pending.user_id, registrationInfo);
-          const session = await createSession(client, pending.user_id);
-          return { status: "success" as const, session, user: pending };
-        });
+        const outcome = await finishPasskeySignup(pool, pending, () =>
+          verifyRegistration(
+            submitted.response,
+            pending.challenge,
+            relyingParty,
+          ),
+        );
         if (outcome.status === "expired") {
           return sendError(context, 400, "Passkey 註冊要求已失效，請重新嘗試");
         }
@@ -434,18 +270,9 @@ export function registerPasskeyRoutes(
           return sendError(context, 400, "無法驗證 Passkey，請重新嘗試");
         }
         setSessionCookie(context, outcome.session.id);
-        return context.json(
-          {
-            user: {
-              id: outcome.user.user_id,
-              name: outcome.user.username,
-              username: outcome.user.username,
-            },
-          },
-          201,
-        );
+        return context.json({ user: outcome.user }, 201);
       } catch (error) {
-        if (isPgCode(error, "23505")) {
+        if (isUniqueViolation(error)) {
           return sendError(context, 409, "Username 或 Passkey 已經註冊");
         }
         throw error;
@@ -458,15 +285,8 @@ export function registerPasskeyRoutes(
     mustHaveBrowserSession,
     parseRequestBody,
     async (context) => {
-      const user = currentUser(context);
-      const result = await pool.query<PublicPasskeyRow>(
-        `SELECT credential_id, device_type, backed_up, created_at, last_used_at
-         FROM passkeys
-         WHERE user_id = $1
-         ORDER BY created_at, credential_id`,
-        [user.id],
-      );
-      return context.json({ passkeys: result.rows.map(publicPasskey) });
+      const passkeys = await listPasskeys(pool, currentUser(context).id);
+      return context.json({ passkeys });
     },
   );
 
@@ -489,21 +309,14 @@ export function registerPasskeyRoutes(
         context.req.raw,
         routeOptions.relyingParty,
       );
-      const existing = await pool.query<
-        Pick<PasskeyRow, "credential_id" | "transports">
-      >(`SELECT credential_id, transports FROM passkeys WHERE user_id = $1`, [
-        user.id,
-      ]);
+      const excludeCredentials = await registeredCredentials(pool, user.id);
       const options = await generateRegistrationOptions({
         attestationType: "none",
         authenticatorSelection: {
           residentKey: "required",
           userVerification: "required",
         },
-        excludeCredentials: existing.rows.map((row) => ({
-          id: row.credential_id,
-          transports: row.transports,
-        })),
+        excludeCredentials,
         rpID: relyingParty.rpID,
         rpName: relyingParty.rpName,
         userDisplayName: user.name,
@@ -546,27 +359,18 @@ export function registerPasskeyRoutes(
         context.req.raw,
         routeOptions.relyingParty,
       );
-      let verification: Awaited<ReturnType<typeof verifyRegistrationResponse>>;
-      try {
-        verification = await verifiers.verifyRegistration({
-          expectedChallenge: challenge,
-          expectedOrigin: relyingParty.origin,
-          expectedRPID: relyingParty.rpID,
-          requireUserVerification: true,
-          response: submitted.response,
-        });
-      } catch {
+      const registrationInfo = await verifyRegistration(
+        submitted.response,
+        challenge,
+        relyingParty,
+      );
+      if (!registrationInfo) {
         return sendError(context, 400, "無法驗證 Passkey，請重新嘗試");
       }
-      if (!verification.verified) {
-        return sendError(context, 400, "無法驗證 Passkey，請重新嘗試");
-      }
-
-      const { registrationInfo } = verification;
       try {
         await insertPasskey(pool, user.id, registrationInfo);
       } catch (error) {
-        if (isPgCode(error, "23505")) {
+        if (isUniqueViolation(error)) {
           return sendError(context, 409, "這組 Passkey 已經註冊");
         }
         throw error;
@@ -580,36 +384,20 @@ export function registerPasskeyRoutes(
     mustHaveBrowserSession,
     parseRequestBody,
     async (context) => {
-      const user = currentUser(context);
-      return withTransaction(pool, async (client) => {
-        // Serialize removals so a passwordless account cannot lose its last key.
-        await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [
-          user.id,
-        ]);
-        const keys = await client.query<Pick<PasskeyRow, "credential_id">>(
-          "SELECT credential_id FROM passkeys WHERE user_id = $1",
-          [user.id],
+      const result = await removePasskey(
+        pool,
+        currentUser(context).id,
+        context.req.param("credentialId"),
+      );
+      if (result === "missing")
+        return sendError(context, 404, "找不到 Passkey");
+      if (result === "last")
+        return sendError(
+          context,
+          409,
+          "無法移除唯一的 Passkey，否則帳號將無法登入",
         );
-        if (
-          !keys.rows.some(
-            (row) => row.credential_id === context.req.param("credentialId"),
-          )
-        ) {
-          return sendError(context, 404, "找不到 Passkey");
-        }
-        if (user.passwordHash === null && keys.rows.length === 1) {
-          return sendError(
-            context,
-            409,
-            "無法移除唯一的 Passkey，否則帳號將無法登入",
-          );
-        }
-        await client.query(
-          "DELETE FROM passkeys WHERE credential_id = $1 AND user_id = $2",
-          [context.req.param("credentialId"), user.id],
-        );
-        return context.json({ ok: true });
-      });
+      return context.json({ ok: true });
     },
   );
 
@@ -661,56 +449,19 @@ export function registerPasskeyRoutes(
       context.req.raw,
       routeOptions.relyingParty,
     );
-    const session = await withTransaction(pool, async (client) => {
-      const credentialResult = await client.query<PasskeyRow>(
-        `SELECT credential_id, user_id, public_key, counter, transports,
-                  device_type, backed_up, created_at, last_used_at
-           FROM passkeys
-           WHERE credential_id = $1
-           FOR UPDATE`,
-        [submitted.response.id],
-      );
-      const credential = credentialResult.rows[0];
-      if (!credential) return undefined;
-
-      let verification: Awaited<
-        ReturnType<typeof verifyAuthenticationResponse>
-      >;
-      try {
-        verification = await verifiers.verifyAuthentication({
-          credential: {
-            counter: numericCounter(credential.counter),
-            id: credential.credential_id,
-            publicKey: new Uint8Array(credential.public_key),
-            transports: credential.transports,
-          },
+    const session = await authenticatePasskey(
+      pool,
+      submitted.response.id,
+      (credential) =>
+        verifiers.verifyAuthentication({
+          credential,
           expectedChallenge: challenge,
           expectedOrigin: relyingParty.origin,
           expectedRPID: relyingParty.rpID,
           requireUserVerification: true,
           response: submitted.response,
-        });
-      } catch {
-        return undefined;
-      }
-      if (!verification.verified) return undefined;
-
-      await client.query(
-        `UPDATE passkeys
-           SET counter = $1,
-               device_type = $2,
-               backed_up = $3,
-               last_used_at = now()
-           WHERE credential_id = $4`,
-        [
-          verification.authenticationInfo.newCounter,
-          verification.authenticationInfo.credentialDeviceType,
-          verification.authenticationInfo.credentialBackedUp,
-          credential.credential_id,
-        ],
-      );
-      return createSession(client, credential.user_id);
-    });
+        }),
+    );
     if (!session) {
       return sendError(context, 401, "無法使用這組 Passkey 登入");
     }

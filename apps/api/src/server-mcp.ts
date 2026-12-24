@@ -1,5 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import type { Pool } from "pg";
+import type { Database } from "./database.js";
 import {
   bearerTokenFromRequest,
   userFromApiToken,
@@ -7,7 +7,12 @@ import {
 import type { OtterApp } from "./server-http.js";
 import { createMcpServer } from "./server-mcp-tools.js";
 
-export function registerMcpRoutes(app: OtterApp, pool: Pool): void {
+export function registerMcpRoutes(
+  app: OtterApp,
+  pool: Database,
+  dispatch: (request: Request) => Response | Promise<Response> = (request) =>
+    app.fetch(request),
+): void {
   const configuredOrigin = process.env.PASSKEY_ORIGIN?.trim();
   const publicOrigin = configuredOrigin
     ? new URL(configuredOrigin).origin
@@ -108,7 +113,7 @@ export function registerMcpRoutes(app: OtterApp, pool: Pool): void {
     const server = createMcpServer((path, init) => {
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${token}`);
-      return app.fetch(
+      return dispatch(
         new Request(new URL(path, request.url), {
           ...init,
           headers,

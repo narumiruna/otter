@@ -1,6 +1,12 @@
 import type { ExchangeRateSnapshot } from "@narumitw/otter-contracts";
 import type { Context } from "hono";
-import type { Pool, PoolClient } from "pg";
+import {
+  type Database,
+  forUpdate,
+  type Queryable,
+  sqlNow,
+  withTransaction,
+} from "./database.js";
 import {
   type CapturedExpense,
   captureExpenses,
@@ -12,53 +18,57 @@ import { apiWritesDisabledMessage, currentUser } from "./server-support.js";
 
 type MutationResult = Response | (() => Promise<Response>);
 
+class RollbackResponse {
+  constructor(readonly response: Response) {}
+}
+
 // All same-trip writers lock the parent first. The handler uses this client
 // directly; only this boundary owns commit/rollback (including HTTP errors).
 // Return a function to enrich a successful response after commit AND release.
 // Capture its data in the transaction; never use this client in that function.
 export function tripMutation<Path extends string>(
-  pool: Pool,
+  pool: Database,
   handler: (
     context: Context<OtterEnv, Path>,
-    client: PoolClient,
+    client: Queryable,
   ) => Promise<MutationResult>,
 ) {
   return async (context: Context<OtterEnv, Path>): Promise<Response> => {
-    const client = await pool.connect();
     let result: MutationResult;
     try {
-      await client.query("BEGIN");
-      const tripId = context.req.param("tripId");
-      if (tripId) {
-        const access = await client.query<{
-          id: string;
-          allow_api_writes: boolean;
-        }>(
-          `SELECT t.id, t.allow_api_writes FROM trips t WHERE t.id = $1 AND EXISTS
+      result = await withTransaction(pool, async (client) => {
+        const tripId = context.req.param("tripId");
+        if (tripId) {
+          const access = await client.query<{
+            id: string;
+            allow_api_writes: boolean;
+          }>(
+            `SELECT t.id, t.allow_api_writes FROM trips t WHERE t.id = $1 AND EXISTS
            (SELECT 1 FROM trip_members m WHERE m.trip_id = t.id AND m.user_id = $2)
-           FOR UPDATE`,
-          [tripId, currentUser(context).id],
-        );
-        if (!access.rowCount) {
-          await client.query("ROLLBACK");
-          return context.json({ error: "找不到旅行" }, 404);
+           AND NOT EXISTS (SELECT 1 FROM trip_share_links WHERE guest_user_id = $2 AND (revoked_at IS NOT NULL OR expires_at <= ${sqlNow(client)}))${forUpdate(client)}`,
+            [tripId, currentUser(context).id],
+          );
+          if (!access.rowCount) {
+            throw new RollbackResponse(
+              context.json({ error: "找不到旅行" }, 404),
+            );
+          }
+          if (
+            context.req.header("authorization") &&
+            access.rows[0].allow_api_writes === false
+          ) {
+            throw new RollbackResponse(
+              context.json({ error: apiWritesDisabledMessage }, 403),
+            );
+          }
         }
-        if (
-          context.req.header("authorization") &&
-          access.rows[0].allow_api_writes === false
-        ) {
-          await client.query("ROLLBACK");
-          return context.json({ error: apiWritesDisabledMessage }, 403);
-        }
-      }
-      result = await handler(context, client);
-      await client.query(
-        typeof result === "function" || result.status < 400
-          ? "COMMIT"
-          : "ROLLBACK",
-      );
+        const response = await handler(context, client);
+        if (typeof response !== "function" && response.status >= 400)
+          throw new RollbackResponse(response);
+        return response;
+      });
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (error instanceof RollbackResponse) return error.response;
       if (error instanceof ExpenseRateError) {
         return context.json({ error: error.message }, error.status);
       }
@@ -69,8 +79,6 @@ export function tripMutation<Path extends string>(
         );
       }
       throw error;
-    } finally {
-      client.release();
     }
     // Enrichment errors cannot roll back an already committed mutation, and
     // must not execute SQL against the released client in the catch above.
@@ -84,10 +92,10 @@ export function expenseMutation<
   Path extends string,
   Candidate = ExchangeRateSnapshot,
 >(
-  pool: Pool,
+  pool: Database,
   handler: (
     context: Context<OtterEnv, Path>,
-    client: PoolClient,
+    client: Queryable,
     before: CapturedExpense[],
     candidate: Candidate | null,
   ) => Promise<MutationResult>,
