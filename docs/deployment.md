@@ -210,14 +210,22 @@ Passkey 會驗證 WebAuthn relying party 與瀏覽器 origin。Relying party ID 
 
 使用 PostgreSQL client 的 `pg_dump --format=custom` 備份完整 DB，檔案置於 repository 外、限制存取並加密保存。回復演練只可使用新建的隔離 DB；先由操作者核對 host 與 database name，絕不可把下列 recovery URL 指向 production 或現有使用者資料。
 
+以下範例適用於 PostgreSQL 17、預設 `public` schema 及 migrations 027–029。只還原可信來源的備份。使用空白隔離 DB，在驗證完成前不要開放其他使用者連線。`pg_restore` 清空搜尋路徑後，migration 027 的 `valid_exchange_rate_bridge` 會找不到 `valid_saved_exchange_rate`。先還原結構，再只為還原庫的該函式暫設搜尋路徑。還原結束即重設，原始服務不需變更。
+
 ```bash
+set -eu
 umask 077
 pg_dump --format=custom --file="$BACKUP_PATH" "$DATABASE_URL"
-# RECOVERY_DATABASE_URL 必須指向已建立、可清空的隔離 DB。
-pg_restore --dbname="$RECOVERY_DATABASE_URL" --clean --if-exists --exit-on-error "$BACKUP_PATH"
+pg_restore --dbname="$RECOVERY_DATABASE_URL" --section=pre-data --exit-on-error "$BACKUP_PATH"
+psql -X -v ON_ERROR_STOP=1 --dbname="$RECOVERY_DATABASE_URL" \
+  -c 'ALTER FUNCTION public.valid_exchange_rate_bridge(jsonb,text,text) SET search_path = pg_catalog, public'
+pg_restore --dbname="$RECOVERY_DATABASE_URL" --section=data --exit-on-error "$BACKUP_PATH"
+pg_restore --dbname="$RECOVERY_DATABASE_URL" --section=post-data --exit-on-error "$BACKUP_PATH"
+psql -X -v ON_ERROR_STOP=1 --dbname="$RECOVERY_DATABASE_URL" \
+  -c 'ALTER FUNCTION public.valid_exchange_rate_bridge(jsonb,text,text) RESET search_path'
 ```
 
-`--clean --if-exists` 會刪除目標 DB 中對應物件，僅供上述隔離回復用途；它也處理 dump 與空 DB 都有 public schema 的情況。驗證 expenses、expense_participants、receipt_attachments、settlement_payments、expense_revisions 與 trips 的排序後資料指紋一致，並確認 migration 重跑為零、API 能讀取目前資料與刪除歷史。演練後依備份政策清除臨時檔案；不得提交 dumps。
+任何步驟失敗都應停止，保留來源並從另一個空白隔離 DB 重試。驗證 expenses、expense_participants、receipt_attachments、settlement_payments、expense_revisions 與 trips 的排序後資料指紋一致，並確認 migration 重跑為零、API 能讀取目前資料與刪除歷史。演練後依備份政策清除臨時檔案；不得提交 dumps。
 
 Migration 中途失敗由 runner transaction rollback。新版若已接受寫入，先停止寫入並向前修復，保留目前帳目與歷史；不要退回不記錄 revision 的舊 writer。只有確定沒有切換後新資料，或已核准資料損失／完成資料銜接，才可回復切換前的完整 DB backup。不要以 DROP 歷史表作為一般 rollback。
 
