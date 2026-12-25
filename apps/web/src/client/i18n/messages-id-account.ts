@@ -185,6 +185,8 @@ export const idAccount = {
   personLabel: "Orang",
   preferencesLabel: "Preferensi",
   profileLabel: "Profil",
+  adminRole: "Administrator",
+  userRole: "Pengguna",
   securityLabel: "Keamanan",
   backToGroups: "Kembali ke grup",
   createdLabel: "Dibuat",

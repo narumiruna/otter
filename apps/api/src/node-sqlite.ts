@@ -21,7 +21,11 @@ export function sqliteMigrationsDirectory(
   );
 }
 
-const migrations = ["001_schema.sql", "002_expense_snapshots.sql"];
+const migrations = [
+  "001_schema.sql",
+  "002_expense_snapshots.sql",
+  "003_user_roles.sql",
+];
 const applicationId = 0x4f545452; // OTTR
 
 function schemaVersion(db: DatabaseSync): number {

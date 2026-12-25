@@ -47,7 +47,7 @@ const bootstrap: AppBootstrap = {
   readonlyShare: false,
   selected,
   trips: [summary],
-  user: { id: "user_1", name: "Alice", username: "alice" },
+  user: { id: "user_1", name: "Alice", username: "alice", role: "user" },
 };
 
 afterEach(() => {

@@ -213,6 +213,8 @@ export const fil = {
   personLabel: "Tao",
   preferencesLabel: "Mga kagustuhan",
   profileLabel: "Propayl",
+  adminRole: "Tagapangasiwa",
+  userRole: "Gumagamit",
   securityLabel: "Seguridad",
   backToGroups: "Bumalik sa mga grupo",
   backToExpenseList: "Bumalik sa listahan ng gastos",

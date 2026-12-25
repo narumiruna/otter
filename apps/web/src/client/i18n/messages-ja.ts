@@ -36,6 +36,8 @@ export const ja = {
   personLabel: "メンバー",
   preferencesLabel: "環境設定",
   profileLabel: "プロフィール",
+  adminRole: "管理者",
+  userRole: "一般ユーザー",
   securityLabel: "セキュリティ",
   backToGroups: "グループに戻る",
   backToExpenseList: "支出一覧に戻る",

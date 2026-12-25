@@ -26,10 +26,7 @@ import type { OtterContext, OtterMiddleware } from "./server-http.js";
 
 export { withTransaction } from "./database.js";
 
-export type User = {
-  id: string;
-  name: string;
-  username: string;
+export type User = PublicUser & {
   passwordHash: string | null;
   createdAt: string;
 };
@@ -48,10 +45,7 @@ export type LoadedTrip = VersionedTrip & {
   shareLinks?: TripShareLink[];
 };
 
-type UserRow = {
-  id: string;
-  name: string;
-  username: string;
+type UserRow = PublicUser & {
   password_hash: string | null;
   created_at: Date | string;
 };
@@ -129,6 +123,7 @@ const passwordIterations = 210_000;
 export function publicUser(user: User): PublicUser {
   return {
     username: user.username,
+    role: user.role,
     id: user.id,
     name: user.name,
   };
@@ -365,6 +360,7 @@ function rowToUser(row: UserRow): User {
   return {
     createdAt: iso(row.created_at),
     username: row.username,
+    role: row.role,
     id: row.id,
     name: row.name,
     passwordHash: row.password_hash,
@@ -406,7 +402,7 @@ export async function findUserByUsername(
     return candidate?.username === username ? candidate : undefined;
   }
   const result = await db.query<UserRow>(
-    `SELECT id, name, username, password_hash, created_at
+    `SELECT id, name, username, role, password_hash, created_at
      FROM users
      WHERE username = $1
        AND NOT EXISTS (SELECT 1 FROM trip_share_links WHERE guest_user_id = users.id)`,
@@ -448,7 +444,7 @@ export async function userFromSessionRequest(
     [sessionId],
   );
   const result = await db.query<UserRow>(
-    `SELECT users.id, users.name, users.username, users.password_hash, users.created_at
+    `SELECT users.id, users.name, users.username, users.role, users.password_hash, users.created_at
      FROM sessions
      JOIN users ON users.id = sessions.user_id
      WHERE sessions.id = $1 AND sessions.expires_at > ${sqlNow(db)}`,

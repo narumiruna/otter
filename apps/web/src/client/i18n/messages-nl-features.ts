@@ -193,6 +193,8 @@ export const nlFeatures = {
   personLabel: "Persoon",
   preferencesLabel: "Voorkeuren",
   profileLabel: "Profiel",
+  adminRole: "Beheerder",
+  userRole: "Gebruiker",
   securityLabel: "Beveiliging",
   backToGroups: "Terug naar groepen",
   createdLabel: "Aangemaakt",

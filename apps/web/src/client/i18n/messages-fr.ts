@@ -35,6 +35,8 @@ export const fr = {
   personLabel: "Personne",
   preferencesLabel: "Préférences",
   profileLabel: "Profil",
+  adminRole: "Administrateur",
+  userRole: "Utilisateur",
   securityLabel: "Sécurité",
   backToGroups: "Retour aux groupes",
   backToExpenseList: "Retour à la liste des dépenses",

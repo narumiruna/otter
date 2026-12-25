@@ -19,6 +19,41 @@ import { backend } from "./backend-fixture.js";
 import { api } from "./server-test-utils.js";
 
 describe("account HTTP contract", () => {
+  test("concurrent registrations assign one admin and clients cannot choose a role", async () => {
+    const { baseUrl } = await backend();
+    const accounts = await Promise.all([
+      register(baseUrl, "alice"),
+      register(baseUrl, "bob"),
+    ]);
+    expect(accounts.map(({ user }) => user.role).sort()).toEqual([
+      "admin",
+      "user",
+    ]);
+    for (const account of accounts) {
+      expect(await account.json("/api/me")).toEqual({ user: account.user });
+    }
+
+    const later = await api<UserResponse>(baseUrl, "/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        username: "admin",
+        password: "password123",
+        role: "admin",
+      }),
+    });
+    expect(later.response.status).toBe(201);
+    expect(later.data.user?.role).toBe("user");
+    const browser = http(baseUrl, { cookie: sessionCookie(later.response) });
+    const renamed = await browser.json("/api/me", {
+      method: "PATCH",
+      body: { username: "new_name", role: "admin" },
+    });
+    expect(renamed).toEqual({
+      user: { ...later.data.user, username: "new_name", role: "user" },
+    });
+    expect(await browser.json("/api/me")).toEqual(renamed);
+  });
+
   test("one username claim wins; rename, login and logout preserve account identity", async () => {
     const { baseUrl } = await backend();
     const password = "password123";
@@ -36,6 +71,7 @@ describe("account HTTP contract", () => {
     const winner = attempts.find(({ response }) => response.status === 201);
     assert.ok(winner?.data.user);
     expect(winner.data.user.username).toBe("alice");
+    expect(winner.data.user.role).toBe("admin");
     expect(winner.response.headers.get("set-cookie")).toMatch(
       /; HttpOnly; Path=\/; SameSite=Lax; Max-Age=[1-9]/,
     );

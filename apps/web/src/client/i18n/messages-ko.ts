@@ -36,6 +36,8 @@ export const ko = {
   personLabel: "참여자",
   preferencesLabel: "환경 설정",
   profileLabel: "프로필",
+  adminRole: "관리자",
+  userRole: "일반 사용자",
   securityLabel: "보안",
   backToGroups: "그룹으로 돌아가기",
   backToExpenseList: "지출 목록으로 돌아가기",

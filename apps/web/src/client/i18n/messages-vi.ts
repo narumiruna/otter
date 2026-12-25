@@ -130,6 +130,8 @@ export const vi = {
   personLabel: "Người",
   preferencesLabel: "Tùy chọn",
   profileLabel: "Hồ sơ",
+  adminRole: "Quản trị viên",
+  userRole: "Người dùng",
   securityLabel: "Bảo mật",
   backToGroups: "Quay lại các nhóm",
   backToExpenseList: "Quay lại danh sách chi phí",

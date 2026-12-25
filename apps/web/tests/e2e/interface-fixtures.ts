@@ -134,7 +134,9 @@ export async function mockWorkspace(
       await route.fulfill({ json: { devLoginCredentials: null } });
     else if (path === "/api/me")
       await route.fulfill({
-        json: { user: { id: "owner", username: "alex", name: "Alex" } },
+        json: {
+          user: { id: "owner", username: "alex", name: "Alex", role: "admin" },
+        },
       });
     else if (path === "/api/trips")
       await route.fulfill({

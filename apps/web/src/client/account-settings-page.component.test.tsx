@@ -54,7 +54,12 @@ vi.mock("./ai-settings.js", () => ({
   ),
 }));
 
-const account = { id: "user-1", name: "Alice", username: "alice" };
+const account = {
+  id: "user-1",
+  name: "Alice",
+  username: "alice",
+  role: "user",
+} as const;
 
 afterEach(() => {
   vi.unstubAllGlobals();

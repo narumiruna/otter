@@ -194,6 +194,8 @@ export const itAccount = {
   personLabel: "Persona",
   preferencesLabel: "Preferenze",
   profileLabel: "Profilo",
+  adminRole: "Amministratore",
+  userRole: "Utente",
   securityLabel: "Sicurezza",
   backToGroups: "Torna ai gruppi",
   createdLabel: "Creato",

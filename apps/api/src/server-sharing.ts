@@ -48,6 +48,7 @@ export function requireUserOrShare(pool: Database): OtterMiddleware {
           id: link.guest_user_id,
           name: "Link editor",
           username: "",
+          role: "user",
           passwordHash: null,
           createdAt: "",
         });

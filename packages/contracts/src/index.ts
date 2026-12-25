@@ -64,10 +64,13 @@ export {
   parseExpenseOperationId,
 } from "./expense-operation.js";
 
+export type UserRole = "admin" | "user";
+
 export type User = {
   id: string;
   name: string;
   username: string;
+  role: UserRole;
 };
 
 export type TripSummary = {

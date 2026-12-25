@@ -14,6 +14,7 @@ const userAccount: User = {
   id: "user_1",
   name: "Alice",
   username: "alice",
+  role: "admin",
 };
 
 const trip: TripSummary = {

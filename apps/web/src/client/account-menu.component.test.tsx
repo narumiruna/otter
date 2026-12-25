@@ -9,7 +9,12 @@ import { languageOptions } from "./i18n/locales.js";
 import { translations } from "./i18n/messages.js";
 import { I18nProvider } from "./i18n.js";
 
-const account = { id: "user-1", name: "Alice", username: "alice" };
+const account = {
+  id: "user-1",
+  name: "Alice",
+  username: "alice",
+  role: "user",
+} as const;
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
@@ -62,6 +67,7 @@ test("opens one account menu trigger with identity and account actions", async (
     await screen.findByRole("menu", { name: "Alice 的帳號選單" }),
   ).toBeVisible();
   expect(screen.getByText("@alice")).toBeVisible();
+  expect(screen.getByText("一般使用者")).toBeVisible();
   expect(
     screen.getByRole("menuitem", { name: "語言 正體中文" }),
   ).toHaveAttribute("aria-haspopup", "dialog");

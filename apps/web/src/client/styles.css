@@ -167,6 +167,7 @@ select:disabled {
 }
 .account-menu-identity {
   display: grid;
+  height: auto;
   gap: 0.15rem;
   color: var(--foreground);
   padding-block: 0.45rem;

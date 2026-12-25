@@ -155,6 +155,10 @@ Node migration runner 位於 `apps/api/scripts/migrate.ts`。三種後端的資�
 
 Migration 022 為 `participants` 新增可空的 `settled_by_id`（同群組外鍵）；舊資料保持自行結算。API 修改成員的 `PATCH /api/trips/:tripId/participants/:participantId` 接受 `settledById` 為另一位直接結算的成員 ID，或 `null` 解除歸屬；既有 `name` 更新不受影響。每筆原始分帳與付款紀錄不改寫，僅餘額計算後將淨額歸至代表人；JSON 備份還原會重新映射歸屬 ID。
 
+### 帳號角色
+
+註冊、密碼登入及 `GET /api/me`、`PATCH /api/me` 回傳的帳號物件包含 `role`（`admin` 或 `user`）。開發環境在空白資料庫建立的預設帳號是第一個帳號，因此取得 `admin`。重新執行初始化不會更改既有角色。
+
 ### Share link recovery
 
 Migration 029 adds nullable `trip_share_links.token` to retain new share URLs after a reload.

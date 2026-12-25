@@ -178,6 +178,8 @@ export const hiAccount = {
   personLabel: "व्यक्ति",
   preferencesLabel: "प्राथमिकताएँ",
   profileLabel: "प्रोफ़ाइल",
+  adminRole: "व्यवस्थापक",
+  userRole: "उपयोगकर्ता",
   securityLabel: "सुरक्षा",
   backToGroups: "समूहों पर वापस जाएँ",
   createdLabel: "बनाया गया",
