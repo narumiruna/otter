@@ -12,6 +12,8 @@
     "types": ["node", "vitest/globals"]
   },
   "include": [
+    "cloudflare.config.ts",
+    "wrangler.config.ts",
     "src/**/*.ts",
     "worker/*.test.ts",
     "worker/local.ts",

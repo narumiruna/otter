@@ -19,4 +19,5 @@ data/
 *.db
 *.db-*
 .wrangler/
+.cloudflare/
 .dev.vars*

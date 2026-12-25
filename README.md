@@ -19,7 +19,7 @@ npm run dev
 | --- | --- | --- |
 | PostgreSQL 自架（預設） | `docker compose up --build` | 內建或[外部 PostgreSQL](docs/deployment.md#docker-compose) |
 | SQLite 自架 | `docker compose -p otter-sqlite -f compose.sqlite.yaml up --build` | 單一 app、本機持久磁碟；也可[直接用 Node.js 26](docs/deployment.md#sqlite-自架) |
-| Cloudflare 本機模擬 | 安裝 npm dependencies 後執行 `npm run dev:worker` | Wrangler 模擬 Durable Objects 與私有 R2；尚未驗證正式環境 |
+| Cloudflare 本機模擬 | 安裝 npm dependencies 後執行 `npm run dev:worker` | `cf dev` 模擬 Durable Objects 與私有 R2；尚未驗證正式環境 |
 
 兩種自架方式使用相同 Docker image，不需要 Cloudflare。每個部署都有自己的 origin、帳號、憑證與帳本，不會自動搬移或同步資料。兩份 Compose 預設使用相同 port，請擇一啟動。並行部署、備份與回復見[部署文件](docs/deployment.md)。
 

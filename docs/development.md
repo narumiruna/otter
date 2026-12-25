@@ -46,7 +46,7 @@ DATABASE_URL="sqlite://$HOME/otter-dev/otter.sqlite" npm run dev:server
 npm run dev:worker
 ```
 
-此命令先建置共用 packages 與 Web，再啟動綁定 `127.0.0.1` 的 Wrangler。開啟顯示的本機 URL。Web 使用 Static Assets，不是 Vite dev server；修改 Web 後重新執行命令。使用本機 DO 與 R2，不需 `DATABASE_URL`、Docker 或雲端金鑰。勿啟用 remote bindings 或提交 `.wrangler/`、`.dev.vars` 及任何資料檔。
+此命令先建置共用 packages 與 Web，再從 `apps/api` 啟動綁定 `127.0.0.1` 的 `cf dev`。開啟顯示的本機 URL。Web 使用 Static Assets，不是 Vite dev server；修改 Web 後重新執行命令。使用本機 DO 與 R2，不需 `DATABASE_URL`、Docker 或雲端金鑰。勿啟用 remote bindings 或提交 `.cloudflare/`、`.wrangler/`、`.dev.vars` 及任何資料檔。
 
 ## 驗證
 
@@ -65,7 +65,7 @@ npm run check
 DATABASE_URL=postgres://user:pass@localhost:5432/otter_test npm test
 ```
 
-分別執行 SQLite 與 Worker 的契約及儲存測試，不需 PostgreSQL。Wrangler dry-run 只在本機打包，不部署。Miniflare 使用隔離的 DO、R2 與 Visa fixtures，不存取正式資源。
+分別執行 SQLite 與 Worker 的契約及儲存測試，不需 PostgreSQL。`cf deploy --dry-run` 只在本機打包，不部署。Miniflare 使用隔離的 DO、R2 與 Visa fixtures，不存取正式資源。
 
 ```bash
 npm run test:sqlite
@@ -145,7 +145,7 @@ packages/exchange-rates  Retained bank clients; not called by the app
 packages/cli    Published non-interactive CLI
 ```
 
-依賴方向固定為 `apps/* → packages/*`。Web 與 CLI 不匯入 API implementation；`core` 不依賴 transport 或 app code。`apps/api/src/app.ts` 組裝共用 Hono routes。自架版由 `server.ts` 提供 `apps/web/dist`，Worker 則由 `wrangler.jsonc` 設定 Static Assets。
+依賴方向固定為 `apps/* → packages/*`。Web 與 CLI 不匯入 API implementation；`core` 不依賴 transport 或 app code。`apps/api/src/app.ts` 組裝共用 Hono routes。自架版由 `server.ts` 提供 `apps/web/dist`，Worker 的入口、路由與 bindings 由 `apps/api/cloudflare.config.ts` 設定。`cf` 使用 Wrangler 打包 Worker；`apps/api/wrangler.config.ts` 指定靜態檔案目錄和 SQL 載入規則。
 
 Node migration runner 位於 `apps/api/scripts/migrate.ts`。三種後端的資料邊界如下：
 
@@ -259,6 +259,6 @@ TanStack Query 只在 API 成功後更新 server state。React Hook Form 管理�
 
 1. PostgreSQL：`npm run check`、migrations、production image、外部 DB 與預設 Compose 的重啟。
 2. SQLite：build、`test:sqlite`、migrations、直接啟動 Node、以原 volume 重建容器。此 job 不啟動 PostgreSQL。
-3. Worker：Wrangler dry-run 與 `test:worker`，不發布。
+3. Worker：`cf deploy --dry-run` 與 `test:worker`，不發布。
 
 `.github/workflows/e2e.yml` 另以 Chromium 分別執行三種後端的 Playwright 測試。各目標的結果須分開核對；未提供測試資料庫而跳過的測試不算通過。

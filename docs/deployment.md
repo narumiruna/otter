@@ -3,7 +3,7 @@
 ## 選擇站台
 
 1. [PostgreSQL 自架](#docker-compose) 是預設方式。既有站台沿用原本的 Compose project、`otter-dev-postgres` volume 或外部資料庫。
-2. [SQLite 自架](#sqlite-自架) 適用於單一實例與本機持久磁碟。兩種自架方式共用 Node.js image，不需要 Wrangler、Cloudflare 帳號或 R2。
+2. [SQLite 自架](#sqlite-自架) 適用於單一實例與本機持久磁碟。兩種自架方式共用 Node.js image，不需要 Cloudflare CLI、Cloudflare 帳號或 R2。
 3. [Cloudflare Workers](#cloudflare-workers) 是另一個部署。可在本機模擬，尚未完成正式環境驗收。
 
 每站使用一個資料來源、獨立憑證及一個公開 HTTPS origin。並行部署時分開資料目錄、port 與 hostname；只換 port 不能隔離 cookie。帳號、Session、分享連結、帳本與離線操作不跨站同步。修改 `DATABASE_URL` 或 DNS 不會搬移資料；產品 JSON 只能複製群組，不是整站備份。
@@ -106,7 +106,7 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 
 ## Cloudflare Workers
 
-只在本機驗證：安裝 npm dependencies 後執行 `npm run dev:worker`，或執行 `npm run deploy:worker:dry-run` 檢查打包。兩者都不部署，不需雲端憑證。Wrangler 在本機模擬 SQLite-backed Durable Objects 與 R2，勿啟用 remote bindings。線上架構不需常駐 Node.js、Docker、PostgreSQL 或 D1。
+只在本機驗證：安裝 npm dependencies 後執行 `npm run dev:worker`，或執行 `npm run deploy:worker:dry-run` 檢查打包。兩者都不部署，不需雲端憑證。`cf dev` 在本機模擬 SQLite-backed Durable Objects 與 R2，勿啟用 remote bindings。線上架構不需常駐 Node.js、Docker、PostgreSQL 或 D1。
 
 - Workers Static Assets 提供 `apps/web/dist`；`/share/:token`、`/device` 導向 SPA。Hono 處理 `/api`、`/api/*` 與 `/mcp`，未知 API 不應回傳 SPA。
 - `ACCOUNTS` 的全域 `AccountRegistry` 管理身分、憑證、名稱保留及索引。每個群組有一個 `TRIPS` 的 `TripLedger`，負責帳本、權限、分享有效性、歷史與收據參照。索引只供查找，不授予權限。
@@ -115,9 +115,13 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 
 ### 手動部署與移除
 
-先執行 `npm ci`，再用 `npx --no-install wrangler whoami` 確認目標帳號。如需登入，執行 `npx --no-install wrangler login`。完成下方驗收並取得授權後，才從 repository root 執行下列指令：
+從 repository root 執行 `npm ci`。`cf` [不沿用 Wrangler 的登入狀態](https://developers.cloudflare.com/cf/get-started/)。首次使用時執行 `npx --no-install cf auth login`，再用 `npx --no-install cf auth whoami` 核對帳號。如果有多個帳號或無法自動選取，請在同一個 shell 執行 `export CLOUDFLARE_ACCOUNT_ID='<otter bucket 所屬帳號的 ID>'`。指定 ID 不會授予權限。
 
-- `just deploy`：建置共用 packages 和 Web，依 `wrangler.jsonc` 發布 `otter` Worker 與靜態資源。保留未列在設定檔中的遠端變數。
+**先核對遠端變數。** `cf deploy` 沒有 Wrangler 的 `--keep-vars` 選項。只在 dashboard 設定的明文變數可能被移除。部署前將需保留的非機密值（例如 `PASSKEY_ORIGIN`）加入 `apps/api/cloudflare.config.ts` 的 `worker.env`。不要把 `ENCRYPTION_KEY` 寫入設定檔，請使用 Worker secret。
+
+完成下方驗收並取得授權後，才執行下列指令：
+
+- `just deploy`：確認後建置共用 packages 和 Web，執行 `cf deploy --no-provision`，發布 `otter` Worker 與靜態資源。使用既有的私有 R2 bucket `otter`，不自動建立 bucket。
 - `just undeploy`：確認後刪除 `otter` Worker，**不是暫停服務或回退版本**。Durable Objects 中的帳號、帳本與歷史可能永久遺失。先停寫並驗證備份可還原。此指令不刪除 R2 bucket 或其中的收據，但保留圖片不等於保留帳本。
 
 ### 管理者交接與回復
@@ -125,7 +129,7 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 每個 API 請求先到 Registry。列出群組會對每個候選 Ledger 各查一次最新權限與摘要；讀一個群組通常經過兩個 DO，寫入還需要索引確認。此設計不適合直接假設為低用量：載入帳本及保留修改歷史會讀取整份明細。以本機 10,000 筆支出的 fixture 為例，新增一筆約讀取 95 萬列、寫入 21 列（兩個 DO 的 SQL cursor 統計，不含 KV 和初始化）。這是本機負載參考，不是帳單或正式平台容量保證。自架 SQLite 的同步查詢也會暫停其他請求；大型或高併發服務應先測量，必要時選 PostgreSQL。
 
 1. 本機驗收通過後，僅限獲授權的 Cloudflare 帳號與網域管理者在**獨立測試資源**演練。指定不同的 Worker、DO namespaces、私有測試 R2、可信 HTTPS origin 及測試金鑰。不得沿用正式 bindings。正式設定的 `RECEIPTS` 指向既有 bucket `otter`；先確認帳號、用途與非公開存取，不可寫入測試資料。
-2. 升級時保留部署識別、DO class 名稱與既有 Wrangler migration 歷史。分別驗證 class migration 與每個物件的 SQLite schema 升級、重跑及重啟。不要對 DO 執行 Node 的 `npm run migrate`。
+2. 升級時保留 Worker 名稱、DO class 名稱與儲存類型。`worker.exports` [取代 Wrangler 的 `migrations` 清單](https://developers.cloudflare.com/cf/wrangler/reference/#convert-durable-object-migrations)，原 `v1` 的 `AccountRegistry` 與 `TripLedger` 都使用 `sqlite`。分別驗證 class 變更與每個物件的 SQLite schema 升級、重跑及重啟。不要對 DO 執行 Node 的 `npm run migrate`。
 3. 備份及復原前先停寫、暫停物件清理，對齊 Registry、所有 Ledger、待送事件與 R2 的備份時間。單一 DO 的[時間點復原](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)不是全站快照。先在隔離環境重建索引，核對刪除版本、撤權、離線去重和每筆收據對應的 R2 物件，再恢復寫入與清理。
 4. **實機 Passkey、雲端回復與實際費用尚未驗證。** 管理者須測試登入、記帳、大型匯入與外部 provider，量測 CPU、DO 讀寫及 R2 用量，依 [Workers 計價](https://developers.cloudflare.com/workers/platform/pricing/)、[DO 計價](https://developers.cloudflare.com/durable-objects/platform/pricing/)及[平台限制](https://developers.cloudflare.com/durable-objects/platform/limits/)確認方案。未通過不得正式啟用；發布須另行核准，不影響自架發行。
 
@@ -144,7 +148,7 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 | `PORT` | Node production app port，預設 `17463`。 |
 | `OTTER_PORT` | 僅設定 SQLite Compose 的 host port，預設 `17463`。 |
 
-不要提交 `.env*`、`.dev.vars`、資料庫、WAL／SHM、dumps、`.wrangler/` 狀態、收據或 credentials。`.env.example` 只包含本機開發預設值。下列編號 migrations 均指 PostgreSQL。
+不要提交 `.env*`、`.dev.vars`、資料庫、WAL／SHM、dumps、`.cloudflare/`、`.wrangler/` 狀態、收據或 credentials。`.env.example` 只包含本機開發預設值。下列編號 migrations 均指 PostgreSQL。
 
 ## AI account connections (migrations 025 and 026)
 
