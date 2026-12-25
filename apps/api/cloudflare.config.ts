@@ -2,7 +2,7 @@ import { bindings, defineConfig, exports } from "cf/config";
 
 const worker = "otter";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
     name: worker,
     entrypoint: "worker/index.ts",
@@ -14,6 +14,10 @@ export default defineConfig({
     },
     env: {
       COOKIE_SECURE: bindings.text("true"),
+      PASSKEY_ORIGIN:
+        mode === "production" && process.env.PASSKEY_ORIGIN
+          ? bindings.text(process.env.PASSKEY_ORIGIN)
+          : undefined,
       ASSETS: bindings.assets(),
       RECEIPTS: bindings.r2({ name: "otter" }),
       ACCOUNTS: bindings.durableObject({
@@ -27,4 +31,4 @@ export default defineConfig({
       TripLedger: exports.durableObject({ storage: "sqlite" }),
     },
   },
-});
+}));

@@ -115,13 +115,25 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 
 ### 手動部署與移除
 
-從 repository root 執行 `npm ci`。`cf` [不沿用 Wrangler 的登入狀態](https://developers.cloudflare.com/cf/get-started/)。首次使用時執行 `npx --no-install cf auth login`，再用 `npx --no-install cf auth whoami` 核對帳號。如果有多個帳號或無法自動選取，請在同一個 shell 執行 `export CLOUDFLARE_ACCOUNT_ID='<otter bucket 所屬帳號的 ID>'`。指定 ID 不會授予權限。
+從 repository root 執行 `npm ci`。`cf` [不沿用 Wrangler 的登入狀態](https://developers.cloudflare.com/cf/get-started/)。首次使用時執行 `npx --no-install cf auth login`，再用 `npx --no-install cf auth whoami` 核對帳號。
 
-**先核對遠端變數。** `cf deploy` 沒有 Wrangler 的 `--keep-vars` 選項。只在 dashboard 設定的明文變數可能被移除。部署前將需保留的非機密值（例如 `PASSKEY_ORIGIN`）加入 `apps/api/cloudflare.config.ts` 的 `worker.env`。不要把 `ENCRYPTION_KEY` 寫入設定檔，請使用 Worker secret。
+首次設定時，在 repository root 複製 [`.env.production.example`](../.env.production.example)，再編輯 `.env.production`。若已有設定檔，直接編輯，不要覆蓋。
+
+```bash
+cp -n .env.production.example .env.production
+chmod 600 .env.production
+```
+
+- `CLOUDFLARE_ACCOUNT_ID`：指定既有 `otter` bucket 所屬的帳號，不會授予權限。部署與移除使用同一個 ID。若 shell 與檔案的 ID 不同，指令會停止。未填時由 shell 或 `cf` 選擇帳號。
+- `PASSKEY_ORIGIN`：選填。留空時，Worker 使用每次請求網址的 origin，不採用 `X-Forwarded-Host` 或 `X-Forwarded-Proto`。如需限定單一網域，請填入不含路徑的 HTTPS origin，例如 `https://otter.example.com`。只在 dashboard 設定的明文變數可能被 `cf deploy` 移除。Worker 固定使用 `COOKIE_SECURE=true`。
+- `ENCRYPTION_KEY`：選填的 [AI 連線金鑰](ai-settings.md#encryption-key)，必須是 64 個十六進位字元。非空值會設定或覆寫同名 Worker Secret。已在 Cloudflare 設定時可省略或留空。不要為已使用的站台重新產生金鑰。
+- 部署腳本不會把 shell 中自架版的 `PASSKEY_ORIGIN` 或 `ENCRYPTION_KEY` 套用到 Worker，也不會上傳整份檔案。沒有 `.env.production` 時可照常部署。
+
+先用 `npm run deploy:worker:dry-run` 核對打包結果。此指令會讀取同一份檔案，但不會上傳。
 
 完成下方驗收並取得授權後，才執行下列指令：
 
-- `just deploy`：確認後建置共用 packages 和 Web，執行 `cf deploy --no-provision`，發布 `otter` Worker 與靜態資源。使用既有的私有 R2 bucket `otter`，不自動建立 bucket。
+- `just deploy`：確認後建置共用 packages 和 Web，執行 `cf deploy --no-provision --mode production`，發布 `otter` Worker 與靜態資源。使用既有的私有 R2 bucket `otter`，不自動建立 bucket。
 - `just undeploy`：確認後刪除 `otter` Worker，**不是暫停服務或回退版本**。Durable Objects 中的帳號、帳本與歷史可能永久遺失。先停寫並驗證備份可還原。此指令不刪除 R2 bucket 或其中的收據，但保留圖片不等於保留帳本。
 
 ### 管理者交接與回復
@@ -140,7 +152,7 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 | `DATABASE_URL` | Node 使用 `postgres://`、`postgresql://` 或 `sqlite:///絕對路徑`。僅預設 PostgreSQL Compose 在未設定時由 `POSTGRES_PASSWORD` 組成 URL。Worker 使用 bindings。 |
 | `ENCRYPTION_KEY` | Optional 32-byte key encoded as exactly 64 hexadecimal characters for AI provider credential encryption. Uppercase and lowercase letters are accepted; Base64, prefixes, and whitespace are not. An absent or invalid key disables new AI connections, not the application. Keep the same key across restarts. See [AI settings](ai-settings.md). |
 | `POSTGRES_PASSWORD` | 內建 PostgreSQL 密碼；正式環境必須明確設定。 |
-| `PASSKEY_ORIGIN` | WebAuthn 與 MCP 的可信任公開 origin，只能包含 scheme、hostname 與選填 port。除 `localhost` 外必須使用 HTTPS。MCP 未設定此值時使用 API request URL 的 origin，不信任 forwarded headers。 |
+| `PASSKEY_ORIGIN` | WebAuthn 與 MCP 的可信任公開 origin，只能包含 scheme、hostname 與選填 port。除 `localhost` 外必須使用 HTTPS。未設定時，Worker 的 WebAuthn 和各後端的 MCP 使用 API request URL 的 origin，不信任 forwarded headers。 |
 | `PASSKEY_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供 Passkey request rate limiting 使用。預設 `false`。 |
 | `DEVICE_AUTH_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供 device authorization rate limiting 使用。預設 `false`。 |
 | `PASSWORD_AUTH_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供密碼註冊及登入 rate limiting 使用。預設 `false`。 |
@@ -148,7 +160,7 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
 | `PORT` | Node production app port，預設 `17463`。 |
 | `OTTER_PORT` | 僅設定 SQLite Compose 的 host port，預設 `17463`。 |
 
-不要提交 `.env*`、`.dev.vars`、資料庫、WAL／SHM、dumps、`.cloudflare/`、`.wrangler/` 狀態、收據或 credentials。`.env.example` 只包含本機開發預設值。下列編號 migrations 均指 PostgreSQL。
+除了 `.env.example` 和 `.env.production.example` 這兩份範本，不要提交 `.env*`。也不要提交 `.dev.vars`、資料庫、WAL／SHM、dumps、`.cloudflare/`、`.wrangler/` 狀態、收據或 credentials。`.env.example` 只包含本機開發預設值。下列編號 migrations 均指 PostgreSQL。
 
 ## AI account connections (migrations 025 and 026)
 
@@ -185,7 +197,7 @@ Node 的 limiter state 會在 process restart 後重置，且不會在多個 app
 
 ## Passkey 與 proxy
 
-Passkey 會驗證 WebAuthn relying party 與瀏覽器 origin。Relying party ID 使用 `PASSKEY_ORIGIN` 的 hostname。變更網域後，舊 Passkey 不會在新的 relying party 生效；使用者須以密碼（若有）登入並重新新增。只有 Passkey 的帳號沒有密碼可回復登入；變更網域前須先協助這些使用者移轉或提供帳號回復方案。
+Passkey 會驗證 WebAuthn relying party 與瀏覽器 origin。Relying party ID 使用該 origin 的 hostname。未設定 `PASSKEY_ORIGIN` 時，Worker 依請求網址判斷，Node 則沿用 `X-Forwarded-Host`、`X-Forwarded-Proto` 或 `Host`。`workers.dev` 和自訂網域不共用 Passkey。變更網域後，舊 Passkey 不會在新的 relying party 生效；使用者須以密碼（若有）登入並重新新增。只有 Passkey 的帳號沒有密碼可回復登入；變更網域前須先協助這些使用者移轉或提供帳號回復方案。
 
 只有在可信任的 reverse proxy 會覆寫 `X-Forwarded-For` 或 `X-Real-IP`，且 app port 無法由外部直接存取時，才可啟用 `PASSKEY_TRUST_PROXY`、`DEVICE_AUTH_TRUST_PROXY` 或 `PASSWORD_AUTH_TRUST_PROXY`。否則 client 可偽造 headers 繞過限流。
 

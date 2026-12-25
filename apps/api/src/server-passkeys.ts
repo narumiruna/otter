@@ -55,6 +55,7 @@ export type PasskeyVerifiers = {
 
 export type PasskeyRouteOptions = {
   relyingParty?: PasskeyRelyingParty;
+  requestOrigin?: (request: Request) => string;
   verifiers?: PasskeyVerifiers;
 };
 
@@ -109,15 +110,7 @@ function parsePasskeyOrigin(origin: string): URL {
   return parsedOrigin;
 }
 
-export function resolvePasskeyRelyingParty(
-  req: Request,
-  configured?: PasskeyRelyingParty,
-): PasskeyRelyingParty {
-  if (configured) {
-    const parsedOrigin = parsePasskeyOrigin(configured.origin);
-    return { ...configured, origin: parsedOrigin.origin };
-  }
-
+function forwardedOrigin(req: Request): string {
   const forwardedProtocol = firstForwardedValue(
     req.headers.get("x-forwarded-proto"),
   );
@@ -125,17 +118,27 @@ export function resolvePasskeyRelyingParty(
     req.headers.get("x-forwarded-host"),
   );
   const requestHost = forwardedHost ?? req.headers.get("host");
-  const configuredOrigin = process.env.PASSKEY_ORIGIN?.trim();
-  if (!configuredOrigin && !requestHost) {
+  if (!requestHost) {
     throw new Error(
       "PASSKEY_ORIGIN is required when the request has no Host header",
     );
   }
 
-  const origin =
-    configuredOrigin ??
-    `${forwardedProtocol ?? new URL(req.url).protocol.slice(0, -1)}://${requestHost}`;
-  const parsedOrigin = parsePasskeyOrigin(origin);
+  return `${forwardedProtocol ?? new URL(req.url).protocol.slice(0, -1)}://${requestHost}`;
+}
+
+export function resolvePasskeyRelyingParty(
+  req: Request,
+  configured?: PasskeyRelyingParty,
+  requestOrigin = forwardedOrigin,
+): PasskeyRelyingParty {
+  if (configured) {
+    const parsedOrigin = parsePasskeyOrigin(configured.origin);
+    return { ...configured, origin: parsedOrigin.origin };
+  }
+  const parsedOrigin = parsePasskeyOrigin(
+    process.env.PASSKEY_ORIGIN?.trim() ?? requestOrigin(req),
+  );
   return {
     origin: parsedOrigin.origin,
     rpID: parsedOrigin.hostname,
@@ -149,6 +152,12 @@ export function registerPasskeyRoutes(
   mustHaveBrowserSession: OtterMiddleware,
   routeOptions: PasskeyRouteOptions = {},
 ) {
+  const relyingPartyFor = (request: Request) =>
+    resolvePasskeyRelyingParty(
+      request,
+      routeOptions.relyingParty,
+      routeOptions.requestOrigin,
+    );
   const verifiers = routeOptions.verifiers ?? {
     verifyAuthentication: verifyAuthenticationResponse,
     verifyRegistration: verifyRegistrationResponse,
@@ -209,10 +218,7 @@ export function registerPasskeyRoutes(
       }
       const normalizedUsername = normalizeUsername(username);
       const retryChallengeId = stringField(requestBody(context), "challengeId");
-      const relyingParty = resolvePasskeyRelyingParty(
-        context.req.raw,
-        routeOptions.relyingParty,
-      );
+      const relyingParty = relyingPartyFor(context.req.raw);
       const pending = await reservePasskeySignup(
         pool,
         normalizedUsername,
@@ -251,10 +257,7 @@ export function registerPasskeyRoutes(
       if (!pending) {
         return sendError(context, 400, "Passkey 註冊要求已失效，請重新嘗試");
       }
-      const relyingParty = resolvePasskeyRelyingParty(
-        context.req.raw,
-        routeOptions.relyingParty,
-      );
+      const relyingParty = relyingPartyFor(context.req.raw);
       try {
         const outcome = await finishPasskeySignup(pool, pending, () =>
           verifyRegistration(
@@ -305,10 +308,7 @@ export function registerPasskeyRoutes(
       }
 
       const user = currentUser(context);
-      const relyingParty = resolvePasskeyRelyingParty(
-        context.req.raw,
-        routeOptions.relyingParty,
-      );
+      const relyingParty = relyingPartyFor(context.req.raw);
       const excludeCredentials = await registeredCredentials(pool, user.id);
       const options = await generateRegistrationOptions({
         attestationType: "none",
@@ -355,10 +355,7 @@ export function registerPasskeyRoutes(
         return sendError(context, 400, "Passkey 註冊要求已失效，請重新嘗試");
       }
 
-      const relyingParty = resolvePasskeyRelyingParty(
-        context.req.raw,
-        routeOptions.relyingParty,
-      );
+      const relyingParty = relyingPartyFor(context.req.raw);
       const registrationInfo = await verifyRegistration(
         submitted.response,
         challenge,
@@ -411,10 +408,7 @@ export function registerPasskeyRoutes(
       return sendError(context, 429, "Passkey 登入要求過於頻繁，請稍後再試");
     }
 
-    const relyingParty = resolvePasskeyRelyingParty(
-      context.req.raw,
-      routeOptions.relyingParty,
-    );
+    const relyingParty = relyingPartyFor(context.req.raw);
     const options = await generateAuthenticationOptions({
       rpID: relyingParty.rpID,
       userVerification: "required",
@@ -445,10 +439,7 @@ export function registerPasskeyRoutes(
       return sendError(context, 400, "Passkey 登入要求已失效，請重新嘗試");
     }
 
-    const relyingParty = resolvePasskeyRelyingParty(
-      context.req.raw,
-      routeOptions.relyingParty,
-    );
+    const relyingParty = relyingPartyFor(context.req.raw);
     const session = await authenticatePasskey(
       pool,
       submitted.response.id,

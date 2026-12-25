@@ -7,11 +7,13 @@ const assets = fileURLToPath(new URL("../../web/dist", import.meta.url));
 export async function startLocalWorker({
   directory,
   e2e = false,
+  passkeyOrigin,
   port,
   entry = new URL(e2e ? "./e2e-entry.ts" : "./test-entry.ts", import.meta.url),
 }: {
   directory: string;
   e2e?: boolean;
+  passkeyOrigin?: string;
   port?: number;
   entry?: string | URL;
 }): Promise<Miniflare> {
@@ -50,13 +52,12 @@ export async function startLocalWorker({
           ],
           bindings: {
             COOKIE_SECURE: "false",
-            ...(e2e
-              ? {
-                  NODE_ENV: "development",
-                  DEV_ADMIN_PASSWORD: "admin1234",
-                  PASSWORD_AUTH_TRUST_PROXY: "true",
-                }
-              : { PASSKEY_ORIGIN: "http://localhost" }),
+            ...(passkeyOrigin && { PASSKEY_ORIGIN: passkeyOrigin }),
+            ...(e2e && {
+              NODE_ENV: "development",
+              DEV_ADMIN_PASSWORD: "admin1234",
+              PASSWORD_AUTH_TRUST_PROXY: "true",
+            }),
           },
           assets: {
             directory: assets,

@@ -65,7 +65,7 @@ npm run check
 DATABASE_URL=postgres://user:pass@localhost:5432/otter_test npm test
 ```
 
-分別執行 SQLite 與 Worker 的契約及儲存測試，不需 PostgreSQL。`cf deploy --dry-run` 只在本機打包，不部署。Miniflare 使用隔離的 DO、R2 與 Visa fixtures，不存取正式資源。
+分別執行 SQLite 與 Worker 的契約及儲存測試，不需 PostgreSQL。`npm run deploy:worker:dry-run` 會檢查根目錄的 [`.env.production`](deployment.md#手動部署與移除)（若有），只在本機打包，不部署。`npm run dev:worker` 不會載入該檔案。Miniflare 使用隔離的 DO、R2 與 Visa fixtures，不存取正式資源。
 
 ```bash
 npm run test:sqlite

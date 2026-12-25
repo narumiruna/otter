@@ -14,7 +14,7 @@
     "predev:worker": "npm run build:packages && npm run build --workspace @narumitw/otter-web",
     "dev:worker": "cd apps/api && cf dev -- --local --ip 127.0.0.1",
     "predeploy:worker:dry-run": "npm run build:packages && npm run build --workspace @narumitw/otter-web",
-    "deploy:worker:dry-run": "cd apps/api && cf deploy --no-provision --dry-run",
+    "deploy:worker:dry-run": "node scripts/cloudflare.ts dry-run",
     "test:serve-worker": "tsx apps/api/worker/serve-local.ts",
     "pretest:sqlite": "npm run build:packages",
     "test:sqlite": "OTTER_TEST_BACKEND=sqlite npm run test --ignore-scripts --workspace @narumitw/otter-api -- backend-contract sqlite database-url",

@@ -30,7 +30,10 @@ export async function backend(): Promise<{ baseUrl: string }> {
   onTestFinished(() => rm(directory, { recursive: true, force: true }));
   if (target === "worker") {
     const { startLocalWorker } = await import("../worker/local.js");
-    const worker = await startLocalWorker({ directory });
+    const worker = await startLocalWorker({
+      directory,
+      passkeyOrigin: "http://localhost",
+    });
     onTestFinished(() => worker.dispose());
     return { baseUrl: (await worker.ready).origin };
   }
