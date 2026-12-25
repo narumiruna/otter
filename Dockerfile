@@ -38,8 +38,10 @@ COPY --from=build /app/packages/visa-exchange-rates/dist ./packages/visa-exchang
 COPY --from=build /app/packages/core/package.json ./packages/core/package.json
 COPY --from=build /app/packages/core/dist ./packages/core/dist
 COPY scripts/docker-entrypoint.sh /usr/local/bin/otter-entrypoint
-RUN chmod +x /usr/local/bin/otter-entrypoint && chown -R node:node /app
+RUN chmod +x /usr/local/bin/otter-entrypoint \
+    && mkdir -m 700 /data \
+    && chown -R node:node /app /data
 USER node
 EXPOSE 17463
 ENTRYPOINT ["otter-entrypoint"]
-CMD ["sh", "-c", "node apps/api/dist/scripts/migrate.js && node apps/api/dist/server.js"]
+CMD ["sh", "-c", "node apps/api/dist/scripts/migrate.js && exec node apps/api/dist/server.js"]

@@ -2,7 +2,7 @@ import type {
   AiConnectionsResponse,
   AiLoginResponse,
 } from "@narumitw/otter-contracts";
-import type { Pool as PgPool } from "pg";
+import type { Database } from "./database.js";
 import { aiCredentialStore } from "./server-ai-credentials.js";
 import { AiLoginBroker, aiBrowserSession } from "./server-ai-logins.js";
 import {
@@ -41,7 +41,7 @@ function exactBody(
 
 export function registerAiAuthRoutes(
   app: OtterApp,
-  pool: PgPool,
+  pool: Database,
   key: Buffer | undefined,
   options: AiAuthOptions,
 ) {

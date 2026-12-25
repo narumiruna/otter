@@ -31,10 +31,13 @@ CLI 會開啟 `/device` 並顯示一次性 code。使用者在瀏覽器登入並
 
 Token 依 server URL 儲存在 `~/.config/otter/credentials.json`，檔案權限為 `0600`。伺服器只保存 token hash。執行 `otter auth logout` 會撤銷目前 token 並移除本機 credentials。
 
-連線其他 server 時設定：
+連線 PostgreSQL、SQLite 自架站或 Worker 時，將 `OTTER_URL` 設為該站的 Web origin，不加 `/api`。本機 Worker 使用 `npm run dev:worker` 顯示的 URL。每個部署須分別登入；切換站台前先清除環境中的 `OTTER_TOKEN`，避免把舊 token 送到新站。以下以本機 Compose 為例：
 
 ```bash
-OTTER_URL=http://localhost:17463 otter auth login
+unset OTTER_TOKEN
+export OTTER_URL=http://localhost:17463
+otter auth login
+otter auth status
 ```
 
 遠端 URL 預設必須使用 HTTPS。只有明確設定 `OTTER_ALLOW_INSECURE_HTTP=1` 時，CLI 才會把 credentials 送到非本機 HTTP URL。

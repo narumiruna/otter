@@ -12,7 +12,7 @@
 - Build otter as a TypeScript web application for travel expenses and shared expenses with friends.
   - Support expense tracking, balance calculations, and settlement suggestions.
 - Keep changes within the scope of `GOAL.md`.
-  - Include trips, groups, participants, expenses, balances, settlements, the browser UI, and PostgreSQL persistence.
+  - [UNREVIEWED] Include trips, groups, participants, expenses, balances, settlements, the browser UI, and PostgreSQL, SQLite, and Durable Objects persistence.
   - Include tests and documentation that support these functions.
 - User instructions take priority over this file.
 - For files in a subdirectory, follow the nearest applicable `AGENTS.md` file.
@@ -21,7 +21,8 @@
 
 - Keep application source code in `apps/`.
   - Put React and Vite browser code in `apps/web`.
-  - Put Hono code, PostgreSQL code, migrations, and server tests in `apps/api`.
+  - [UNREVIEWED] Put Hono code, database adapters, migrations, and server tests in `apps/api`.
+    - [UNREVIEWED] Keep Node-only imports out of shared routes and Worker code in `apps/api/worker`.
 - Keep reusable source code in `packages/`.
   - Put environment-neutral domain logic in `packages/core`.
   - Put HTTP DTOs and payload guards in `packages/contracts`.
@@ -31,7 +32,8 @@
   - Web and CLI code must not import API implementation files.
   - `core` must not depend on `contracts`.
 - Keep SQL schema changes in `apps/api/db/migrations/`.
-  - Keep the migration runner in `apps/api/scripts/migrate.ts`.
+  - [UNREVIEWED] Keep PostgreSQL migrations at the top level and SQLite and Durable Object migrations in `sqlite/` and `worker/`.
+  - [UNREVIEWED] Use `apps/api/scripts/migrate.ts` for Node databases and `apps/api/worker/storage.ts` for each Durable Object.
 - Do not manually edit or commit generated files or runtime artifacts.
   - These include `dist/`, `node_modules/`, database dumps, coverage reports, logs, and `.env*` files.
 - If a source file exceeds 1,000 lines, split it before adding more logic.
@@ -48,15 +50,17 @@ Run commands from the repository root.
   - [UNREVIEWED] This alternative builds and watches shared packages and runs the API and Vite workspaces.
 - [UNREVIEWED] `docker compose up --build` - build and start the application with bundled PostgreSQL.
   - [UNREVIEWED] Supply `POSTGRES_PASSWORD` for deployments outside development.
-- `npm run migrate` - apply pending PostgreSQL migrations from `apps/api/db/migrations/`.
+- [UNREVIEWED] `npm run migrate` - apply pending PostgreSQL or SQLite migrations for `DATABASE_URL`.
 - `npm run db:reset:dev` - remove the development Compose stack and database volume.
 - `npm run biome:ci` - run Biome formatting and lint checks.
 - `npm run typecheck` - check root orchestration and every workspace TypeScript project.
 - [UNREVIEWED] `npm test` - build shared packages and run Vitest suites in all workspaces.
-  - [UNREVIEWED] API suites that use a database run when `DATABASE_URL` is set.
+  - [UNREVIEWED] Use a test PostgreSQL `DATABASE_URL` to run PostgreSQL integration tests.
+- [UNREVIEWED] `npm run test:sqlite` - run the shared HTTP contracts and SQLite persistence tests with temporary databases.
+- [UNREVIEWED] `npm run test:worker` - run the HTTP contracts and Worker tests locally with Miniflare.
 - [UNREVIEWED] `npm run test:components` - run Testing Library component tests in the Vitest JSDOM environment without PostgreSQL.
 - `npm run test:e2e` - run Playwright Chromium workflow, responsive layout, and accessibility tests.
-  - First, set `DATABASE_URL`, apply the database migrations, and install Chromium.
+  - [UNREVIEWED] Install Chromium and use an isolated `DATABASE_URL` or `OTTER_E2E_WORKER=1`; the tests create development accounts and trips.
 - `npm run build` - build core/contracts, the Vite client, the API, and the bundled CLI.
 - `npm run check` - run Biome checks, type checks, tests, and the build.
 
@@ -87,5 +91,6 @@ Run commands from the repository root.
 ## Security and Data
 
 - Do not commit secrets, `.env*` files, database dumps, or local data.
-- Treat `DATABASE_URL`, `COOKIE_SECURE`, and authentication and session behavior in `apps/api/src/server.ts` as runtime configuration.
+- [UNREVIEWED] Treat `DATABASE_URL`, `COOKIE_SECURE`, Worker bindings, and authentication and session behavior as runtime configuration.
+  - [UNREVIEWED] Use local bindings for tests; never write test data to the `otter` bucket.
   - Document changes that affect persistence or cookies.

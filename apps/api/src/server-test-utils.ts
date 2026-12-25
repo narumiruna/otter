@@ -1,26 +1,26 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { Server } from "node:http";
 import { createAdaptorServer } from "@hono/node-server";
 import type {
   TripPayload,
   TripsResponse,
   UserResponse,
 } from "@narumitw/otter-contracts";
-import { fixedExchangeRates, isCurrency } from "@narumitw/otter-core/money";
-import type {
-  VisaRate,
-  VisaRateQuery,
-} from "@narumitw/otter-visa-exchange-rates";
 import type { Pool as PgPool } from "pg";
 import pg from "pg";
 import { onTestFinished } from "vitest";
 import { runMigrations } from "../scripts/migrate.js";
+import { testVisaRate } from "./fixture-rate.js";
 import { createApp } from "./server.js";
 
+export { testVisaRate } from "./fixture-rate.js";
+
+type Server = ReturnType<typeof createAdaptorServer>;
 const { Pool } = pg;
 const silentLogger = { log: (..._messages: unknown[]) => {} };
-export const testDatabaseUrl = process.env.DATABASE_URL;
+export const testDatabaseUrl = /^sqlite:/i.test(process.env.DATABASE_URL ?? "")
+  ? undefined
+  : process.env.DATABASE_URL;
 
 export const postgresTestOptions = {
   skip: testDatabaseUrl ? false : "set DATABASE_URL to run",
@@ -92,31 +92,13 @@ export async function api<T>(
   return { data, response };
 }
 
-export async function testVisaRate(query: VisaRateQuery): Promise<VisaRate> {
-  const rates = fixedExchangeRates("TWD");
-  if (!isCurrency(query.source) || !isCurrency(query.target))
-    throw new Error("Unsupported test currency");
-  const rate = rates[query.source] / rates[query.target];
-  return {
-    source: query.source,
-    target: query.target,
-    date: query.date ?? "2026-10-25",
-    amount: 1,
-    bankFeePercent: 0,
-    visaRate: rate,
-    rate,
-    convertedAmount: rate,
-    fetchedAt: "2026-10-25T00:00:00.000Z",
-  };
-}
-
-async function listen(server: Server): Promise<Server> {
+export async function listen(server: Server): Promise<Server> {
   return new Promise((resolve) => {
     server.listen(0, "127.0.0.1", () => resolve(server));
   });
 }
 
-async function closeServer(server: Server): Promise<void> {
+export async function closeServer(server: Server): Promise<void> {
   return new Promise((resolve, reject) => {
     server.close((error) => {
       if (error) {

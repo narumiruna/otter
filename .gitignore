@@ -9,6 +9,16 @@ test-results/
 .env
 .env.*
 !.env.example
+!/.env.production.example
 *.tsbuildinfo
 .vite/
 data/
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-*
+.wrangler/
+.cloudflare/
+.dev.vars*

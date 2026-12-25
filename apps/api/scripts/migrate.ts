@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Pool as PgPool, PoolClient } from "pg";
 import pg from "pg";
+import { sqlitePath } from "../src/database-url.js";
+import { migrateSqlite, openSqlite } from "../src/node-sqlite.js";
 
 const { Pool } = pg;
 const lockKey = [2026, 625];
@@ -107,8 +109,10 @@ async function readMigrations(migrationsDir: string): Promise<Migration[]> {
 
 function usage(): string {
   return `Usage: DATABASE_URL=postgres://user:pass@host:5432/db npm run migrate
+       DATABASE_URL=sqlite:///data/otter.sqlite npm run migrate
 
-Applies pending apps/api/db/migrations/*.sql files once.
+Applies pending PostgreSQL migrations in apps/api/db/migrations/ or
+SQLite migrations in apps/api/db/migrations/sqlite/.
 
 Options:
   --help    Show this help.`;
@@ -125,6 +129,20 @@ async function main() {
     console.error("DATABASE_URL is required.\n");
     console.error(usage());
     process.exitCode = 1;
+    return;
+  }
+
+  const file = sqlitePath(databaseUrl);
+  if (file !== undefined) {
+    const db = openSqlite(file);
+    try {
+      const count = migrateSqlite(db);
+      console.log(
+        count ? `Applied ${count} migration(s).` : "No pending migrations.",
+      );
+    } finally {
+      db.close();
+    }
     return;
   }
 

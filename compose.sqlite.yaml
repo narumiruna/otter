@@ -1,0 +1,32 @@
+services:
+  otter:
+    build: .
+    image: ${OTTER_IMAGE:-otter:latest}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: sqlite:///data/otter.sqlite
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      DEVICE_AUTH_TRUST_PROXY: ${DEVICE_AUTH_TRUST_PROXY:-false}
+      PASSWORD_AUTH_TRUST_PROXY: ${PASSWORD_AUTH_TRUST_PROXY:-false}
+      PASSKEY_ORIGIN: ${PASSKEY_ORIGIN:-http://localhost:${OTTER_PORT:-17463}}
+      PASSKEY_TRUST_PROXY: ${PASSKEY_TRUST_PROXY:-false}
+      PORT: 17463
+    ports:
+      - "${OTTER_PORT:-17463}:17463"
+    volumes:
+      - otter-sqlite-data:/data
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:17463/api/config').then((response) => { if (!response.ok) process.exit(1); }).catch(() => process.exit(1));",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  otter-sqlite-data:

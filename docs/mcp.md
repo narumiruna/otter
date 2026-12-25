@@ -34,7 +34,7 @@ VS Code 的 `.vscode/mcp.json` 範例會提示輸入 token，不把明文 token 
 
 其他 client 的設定格式可能不同，但 URL、transport 與 Authorization header 相同。Client 必須支援自訂 Bearer header；只支援 OAuth 的 client 目前無法使用。
 
-本機 Compose 使用 `http://localhost:17463/mcp`。執行 `npm run dev:server` 時，可使用 Vite 的相同路徑，或直接連 API 的 `http://localhost:17464/mcp`。只有可信任的本機環境可使用 HTTP。
+PostgreSQL 與 SQLite Compose 預設都使用 `http://localhost:17463/mcp`。本機 Worker 使用 `npm run dev:worker` 顯示的 origin 加上 `/mcp`；此路徑由 Hono 處理，不走 Static Assets 的 SPA fallback。切換部署時須一併更換 URL 與該站核發的 token。執行 `npm run dev:server` 時，可使用 Vite 的相同路徑，或直接連 API 的 `http://localhost:17464/mcp`。只有可信任的本機環境可使用 HTTP。
 
 ## 工具
 
@@ -94,4 +94,4 @@ DATABASE_URL=postgres://user:password@localhost:5432/otter_test \
   src/server.mcp.test.ts src/server-mcp-tools.test.ts
 ```
 
-整合測試會建立並清除獨立 PostgreSQL schema，驗證 SDK client 初始化、工具查詢、金額修改、權限、版本衝突與 HTTP 邊界。未設定 `DATABASE_URL` 時，資料庫測試會略過；工具單元測試不需要資料庫。
+上述整合測試會建立並清除獨立 PostgreSQL schema，驗證 SDK client 初始化、工具查詢、金額修改、權限、版本衝突與 HTTP 邊界。未設定 `DATABASE_URL` 時，資料庫測試會略過；工具單元測試不需要資料庫。另以 `npm run test:sqlite` 和 `npm run test:worker` 驗證共用契約，無須設定 PostgreSQL 或雲端憑證。

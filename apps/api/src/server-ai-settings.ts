@@ -5,18 +5,21 @@ import {
 } from "@earendil-works/pi-ai/providers/all";
 import {
   type AiCatalogResponse,
-  type AiSettings,
   type AiSettingsResponse,
   isAiSettings,
 } from "@narumitw/otter-contracts";
-import type { Pool as PgPool } from "pg";
+import type { Database } from "./database.js";
 import {
   type AiAuthOptions,
   aiBrowserOnly,
   aiSameOrigin,
   registerAiAuthRoutes,
 } from "./server-ai-auth.js";
-import { aiCredentialsKey, withAiUserLock } from "./server-ai-credentials.js";
+import {
+  aiCredentialsKey,
+  readAiSettings,
+  saveAiSettings,
+} from "./server-ai-credentials.js";
 import { aiAuthMethods, aiProviders } from "./server-ai-providers.js";
 import type { OtterApp, OtterMiddleware } from "./server-http.js";
 import { parseRequestBody } from "./server-http.js";
@@ -42,7 +45,7 @@ const providers: AiCatalogResponse["providers"] = getBuiltinProviders()
 
 export function registerAiSettingsRoutes(
   app: OtterApp,
-  pool: PgPool,
+  pool: Database,
   mustHaveBrowserSession: OtterMiddleware,
   options: AiAuthOptions = {},
 ) {
@@ -61,13 +64,8 @@ export function registerAiSettingsRoutes(
   );
 
   app.get("/api/auth/ai/settings", async (context) => {
-    const result = await pool.query<AiSettings>(
-      `SELECT provider, model, thinking_level AS "thinkingLevel"
-       FROM user_ai_settings WHERE user_id = $1`,
-      [currentUser(context).id],
-    );
     return context.json({
-      settings: result.rows[0] ?? null,
+      settings: await readAiSettings(pool, currentUser(context).id),
     } satisfies AiSettingsResponse);
   });
 
@@ -84,32 +82,15 @@ export function registerAiSettingsRoutes(
     if (!model.thinkingLevels.includes(body.thinkingLevel)) {
       return sendError(context, 400, "Unsupported AI thinking level");
     }
-    const user = currentUser(context).id;
-    const result = await withAiUserLock(pool, user, async (client) => {
-      const connection = await client.query(
-        "SELECT provider FROM user_ai_credentials WHERE user_id = $1 AND provider = $2",
-        [user, body.provider],
-      );
-      if (!connection.rowCount) return undefined;
-      return client.query<AiSettings>(
-        `INSERT INTO user_ai_settings (user_id, provider, model, thinking_level)
-         VALUES ($1, $2, $3, $4)
-         ON CONFLICT (user_id) DO UPDATE
-         SET provider = EXCLUDED.provider,
-             model = EXCLUDED.model,
-             thinking_level = EXCLUDED.thinking_level
-         RETURNING provider, model, thinking_level AS "thinkingLevel"`,
-        [user, body.provider, body.model, body.thinkingLevel],
-      );
-    });
-    if (!result)
+    const settings = await saveAiSettings(pool, currentUser(context).id, body);
+    if (!settings)
       return sendError(
         context,
         400,
         "Connect this AI provider before saving settings",
       );
     return context.json({
-      settings: result.rows[0],
+      settings,
     } satisfies AiSettingsResponse);
   });
 }

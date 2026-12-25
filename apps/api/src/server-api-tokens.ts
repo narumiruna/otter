@@ -1,13 +1,6 @@
 import crypto from "node:crypto";
-import type { QueryResult, QueryResultRow } from "pg";
+import { type Queryable, sqlNow } from "./database.js";
 import type { User } from "./server-support.js";
-
-type Queryable = {
-  query<Row extends QueryResultRow = QueryResultRow>(
-    text: string,
-    values?: unknown[],
-  ): Promise<QueryResult<Row>>;
-};
 
 export const apiTokenLifetimeSeconds = 90 * 24 * 60 * 60;
 
@@ -48,7 +41,7 @@ export async function userFromApiToken(
      JOIN users ON users.id = api_tokens.user_id
      WHERE api_tokens.token_hash = $1
        AND api_tokens.revoked_at IS NULL
-       AND api_tokens.expires_at > now()`,
+       AND api_tokens.expires_at > ${sqlNow(db)}`,
     [hashApiSecret(token)],
   );
   const row = result.rows[0];

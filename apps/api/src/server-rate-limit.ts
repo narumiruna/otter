@@ -21,12 +21,25 @@ function requestClient(
   return forwardedClient ?? (remoteAddress?.trim() || undefined);
 }
 
-export function createFixedWindowRateLimiter({
-  globalLimit,
-  perClientLimit,
-  trustProxy = false,
-  windowMs,
-}: FixedWindowRateLimitOptions) {
+type Window = {
+  globalCount: number;
+  resetAt: number;
+  counts: [string, number][];
+};
+export type RateLimitStorage = {
+  read(key: string): Window | undefined;
+  write(key: string, state: Window): void;
+};
+
+export function createFixedWindowRateLimiter(
+  {
+    globalLimit,
+    perClientLimit,
+    trustProxy = false,
+    windowMs,
+  }: FixedWindowRateLimitOptions,
+  storage?: RateLimitStorage,
+) {
   let globalCount = 0;
   let resetAt = 0;
   const clientCounts = new Map<string, number>();
@@ -36,6 +49,15 @@ export function createFixedWindowRateLimiter({
     remoteAddress?: string,
     now = Date.now(),
   ): number | undefined => {
+    const key = new URL(req.url).pathname;
+    if (storage) {
+      const state = storage.read(key);
+      globalCount = state?.globalCount ?? 0;
+      resetAt = state?.resetAt ?? 0;
+      clientCounts.clear();
+      for (const [client, count] of state?.counts ?? [])
+        clientCounts.set(client, count);
+    }
     if (now >= resetAt) {
       globalCount = 0;
       resetAt = now + windowMs;
@@ -53,6 +75,7 @@ export function createFixedWindowRateLimiter({
 
     globalCount += 1;
     if (client) clientCounts.set(client, clientCount + 1);
+    storage?.write(key, { globalCount, resetAt, counts: [...clientCounts] });
     return undefined;
   };
 }

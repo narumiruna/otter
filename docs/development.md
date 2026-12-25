@@ -2,11 +2,11 @@
 
 ## 離線新增支出測試
 
-已載入並登入的頁面可在離線時把新支出存到 IndexedDB；不提供 service worker 或離線冷啟動。`apps/web/src/client/expense-queue.ts` 管理本機佇列，`expense-sync.ts` 在連線、回到頁面及定時觸發；先持久化 attempted 狀態，再送原操作 ID 與原 JSON。可用 `npm run test:components` 驗證儲存失敗、跨帳號隔離、編輯及重試；需 migrated PostgreSQL 的 API 測試及 Chromium 的 `npm run test:e2e` 驗證斷線／回應遺失／恢復後只記一次。離線資料不計餘額；匯率在同步時由 API 決定。測試私密模式、容量不足、封存、撤銷成員以及多分頁時，切勿清除真實使用者站點資料。
+已載入並登入的頁面可在離線時把新支出存到 IndexedDB；不提供 service worker 或離線冷啟動。`apps/web/src/client/expense-queue.ts` 管理本機佇列，`expense-sync.ts` 在連線、回到頁面及定時觸發；先持久化 attempted 狀態，再送原操作 ID 與原 JSON。可用 `npm run test:components` 驗證儲存失敗、跨帳號隔離、編輯及重試；各後端的 API 測試及 Chromium 的 `npm run test:e2e` 驗證斷線／回應遺失／恢復後只記一次。離線資料不計餘額；匯率在同步時由 API 決定。測試私密模式、容量不足、封存、撤銷成員以及多分頁時，切勿清除真實使用者站點資料。
 
 ## 開發環境
 
-建議使用 Node.js 26（與 CI 相同），另需 npm 與 Docker Compose。從 repository root 執行：
+使用 Node.js 26（與 CI 相同）及 npm。預設的 PostgreSQL 開發環境另需 Docker Compose。從 repository root 執行：
 
 ```bash
 npm install
@@ -15,7 +15,7 @@ npm run dev
 
 `npm run dev` 會在前景建置並啟動 app 與 PostgreSQL、套用 migrations，再於 <http://localhost:17463> 提供服務。`just dev` 會以背景 containers 啟動相同環境。
 
-重建開發資料庫 volume：
+僅限可捨棄的 PostgreSQL 開發環境：下列命令會**刪除**目前 Compose project 的 containers 與 volumes。再次啟動時才會建立新資料庫。
 
 ```bash
 npm run db:reset:dev
@@ -23,12 +23,30 @@ npm run db:reset:dev
 
 ## 不使用 Compose
 
-準備 PostgreSQL 並設定 `DATABASE_URL`。`dev:server` 會建置並監看共用 packages，同時啟動 API（17464）與 Vite（17463）；Vite 將 `/api` proxy 到 API。
+Node 以 `DATABASE_URL` 選擇 PostgreSQL 或 SQLite。`dev:server` 會建置並監看共用 packages，同時啟動 API（17464）與 Vite（17463）；Vite 將 `/api` 與 `/mcp` proxy 到 API。以下以已建立的 PostgreSQL 為例：
 
 ```bash
 DATABASE_URL=postgres://user:pass@localhost:5432/otter npm run migrate
 DATABASE_URL=postgres://user:pass@localhost:5432/otter npm run dev:server
 ```
+
+改用 SQLite 時，建立本機私人目錄，指定檔案的絕對路徑，不需要 DB service：
+
+```bash
+mkdir -p -m 700 "$HOME/otter-dev"
+DATABASE_URL="sqlite://$HOME/otter-dev/otter.sqlite" npm run migrate
+DATABASE_URL="sqlite://$HOME/otter-dev/otter.sqlite" npm run dev:server
+```
+
+兩個自架環境不要共用 hostname 或資料目錄。單一服務的 SQLite Compose 與直接啟動 production build 的方法見[部署文件](deployment.md#sqlite-自架)。
+
+## 本機 Worker
+
+```bash
+npm run dev:worker
+```
+
+此命令先建置共用 packages 與 Web，再從 `apps/api` 啟動綁定 `127.0.0.1` 的 `cf dev`。開啟顯示的本機 URL。Web 使用 Static Assets，不是 Vite dev server；修改 Web 後重新執行命令。使用本機 DO 與 R2，不需 `DATABASE_URL`、Docker 或雲端金鑰。勿啟用 remote bindings 或提交 `.cloudflare/`、`.wrangler/`、`.dev.vars` 及任何資料檔。
 
 ## 驗證
 
@@ -41,17 +59,41 @@ npm run build
 npm run check
 ```
 
-`npm test` 先建置共用 packages，再執行所有 workspace 測試；只在這次 workspace 測試中跳過重複的 npm lifecycle 建置。單獨執行 workspace 測試時仍會自行建置依賴。Web 測試最多同時執行四個檔案；API 測試維持循序執行。`npm run check` 依序執行 Biome、TypeScript typecheck、Vitest 與 production build，且不需要資料庫。執行 DB-backed API tests 時提供已遷移的測試資料庫：
+`npm test` 先建置共用 packages，再執行所有 workspace 測試；只在這次 workspace 測試中跳過重複的 npm lifecycle 建置。單獨執行 workspace 測試時仍會自行建置依賴。Web 測試最多同時執行四個檔案；API 測試維持循序執行。`npm run check` 依序執行 Biome、TypeScript typecheck、Vitest 與 production build，且不需要資料庫。執行 PostgreSQL 專屬測試時提供已遷移的隔離測試資料庫：
 
 ```bash
-DATABASE_URL=postgres://otter:otter_dev_password@127.0.0.1:55432/otter_dev npm test
+DATABASE_URL=postgres://user:pass@localhost:5432/otter_test npm test
 ```
 
-E2E tests 驗證主要流程、responsive reflow、dialog focus 與 axe accessibility。Playwright 使用 `apps/api/scripts/serve-e2e.ts` 啟動真實 API／PostgreSQL，只注入外部 Visa transport fixtures，不連線市場匯率；此入口不得用於部署。它需要 Chromium 與已遷移的隔離 `DATABASE_URL`：
+分別執行 SQLite 與 Worker 的契約及儲存測試，不需 PostgreSQL。`npm run deploy:worker:dry-run` 會檢查根目錄的 [`.env.production`](deployment.md#手動部署與移除)（若有），只在本機打包，不部署。`npm run dev:worker` 不會載入該檔案。Miniflare 使用隔離的 DO、R2 與 Visa fixtures，不存取正式資源。
+
+```bash
+npm run test:sqlite
+npm run deploy:worker:dry-run
+npm run test:worker
+```
+
+建置後可使用實際 CLI 驗證裝置登入、群組與支出、Bearer 寫入限制及撤銷。以下腳本使用暫存設定與測試帳號；PostgreSQL 需已快取的 `postgres:17-alpine` image。也可以只執行其中一個目標。
+
+```bash
+npm run build
+node --import tsx scripts/smoke-cli.ts postgres
+node --import tsx scripts/smoke-cli.ts sqlite
+node --import tsx scripts/smoke-cli.ts worker
+```
+
+E2E tests 驗證主要流程、responsive reflow、dialog focus 與 axe accessibility。先停止占用 17463、17464 的開發服務。Playwright 在 Node 使用 `apps/api/scripts/serve-e2e.ts` 和已遷移的隔離 DB，在 Worker 使用 `test:serve-worker` 和 Miniflare。測試入口注入 Visa fixtures，不得用於部署。以下依序驗證三個目標：
 
 ```bash
 npx playwright install chromium
-DATABASE_URL=postgres://user:pass@localhost:5432/otter npm run test:e2e
+DATABASE_URL=postgres://user:pass@localhost:5432/otter_e2e npm run migrate
+DATABASE_URL=postgres://user:pass@localhost:5432/otter_e2e npm run test:e2e
+
+directory="$(mktemp -d "$HOME/otter-e2e.XXXXXX")"
+DATABASE_URL="sqlite://$directory/otter.sqlite" npm run migrate
+DATABASE_URL="sqlite://$directory/otter.sqlite" npm run test:e2e -- --workers=1
+
+OTTER_E2E_WORKER=1 npm run test:e2e -- --workers=1
 ```
 
 Use a new, isolated database for each full E2E run. Existing workflow tests add rows to development fixtures; a second run against the same database can fail on counts and duplicate descriptions. Do not reset a shared or production database for tests. CI runs the complete browser suite with one worker to reduce CPU contention during accessibility checks. If a local multi-worker run hits browser timing limits, rerun the complete suite with `npm run test:e2e -- --workers=1` and record both outcomes. Do not relax assertions or timeouts.
@@ -94,7 +136,8 @@ DATABASE_URL=postgres://user:pass@localhost:5432/otter npm run test:e2e -- --gre
 
 ```text
 apps/web        React/Vite browser app
-apps/api        Hono API, PostgreSQL access and migrations
+apps/api        Hono API, Node.js server, PostgreSQL and SQLite migrations
+apps/api/worker Cloudflare Worker, Durable Objects and R2
 packages/core   Environment-neutral expense and settlement logic
 packages/contracts  HTTP DTOs and payload guards
 packages/visa-exchange-rates  Automatic Visa rate client
@@ -102,9 +145,15 @@ packages/exchange-rates  Retained bank clients; not called by the app
 packages/cli    Published non-interactive CLI
 ```
 
-依賴方向固定為 `apps/* → packages/*`。Web 與 CLI 不匯入 API implementation；`core` 不依賴 transport 或 app code。Production 由 API process 提供 `apps/web/dist`，因此部署仍只有一個 app service。
+依賴方向固定為 `apps/* → packages/*`。Web 與 CLI 不匯入 API implementation；`core` 不依賴 transport 或 app code。`apps/api/src/app.ts` 組裝共用 Hono routes。自架版由 `server.ts` 提供 `apps/web/dist`，Worker 的入口、路由與 bindings 由 `apps/api/cloudflare.config.ts` 設定。`cf` 使用 Wrangler 打包 Worker；`apps/api/wrangler.config.ts` 指定靜態檔案目錄和 SQL 載入規則。
 
-Raw SQL migrations 位於 `apps/api/db/migrations/`，runner 位於 `apps/api/scripts/migrate.ts`。Migration 022 為 `participants` 新增可空的 `settled_by_id`（同群組外鍵）；舊資料保持自行結算。API 修改成員的 `PATCH /api/trips/:tripId/participants/:participantId` 接受 `settledById` 為另一位直接結算的成員 ID，或 `null` 解除歸屬；既有 `name` 更新不受影響。每筆原始分帳與付款紀錄不改寫，僅餘額計算後將淨額歸至代表人；JSON 備份還原會重新映射歸屬 ID。
+Node migration runner 位於 `apps/api/scripts/migrate.ts`。三種後端的資料邊界如下：
+
+- PostgreSQL 沿用 `apps/api/db/migrations/` 最上層的 SQL、群組列鎖與 snapshot function。下文的編號 migration、PoolClient 與 row lock 說明僅適用於 PostgreSQL。
+- Node SQLite 使用 `apps/api/db/migrations/sqlite/`、`node:sqlite`、WAL 與 `BEGIN IMMEDIATE`。同一檔案包含帳號、各群組帳本與收據。同步查詢會占用 event loop；在預期帳本大小下測量延遲與寫入鎖等待。
+- Worker 由 `apps/api/worker/storage.ts` 分別升級 Registry 與 Ledger 的 SQLite schema，另用 `apps/api/db/migrations/worker/`。DO class migration 不會取代物件內的 schema 升級。跨物件索引、alarm 與 R2 復原見[部署文件](deployment.md#cloudflare-workers)。
+
+Migration 022 為 `participants` 新增可空的 `settled_by_id`（同群組外鍵）；舊資料保持自行結算。API 修改成員的 `PATCH /api/trips/:tripId/participants/:participantId` 接受 `settledById` 為另一位直接結算的成員 ID，或 `null` 解除歸屬；既有 `name` 更新不受影響。每筆原始分帳與付款紀錄不改寫，僅餘額計算後將淨額歸至代表人；JSON 備份還原會重新映射歸屬 ID。
 
 ### Share link recovery
 
@@ -197,8 +246,8 @@ API concurrency tests 用 DB lock waiters 控制交錯，避免以 sleep 推測�
 
 - Web：React、Vite、TypeScript、Radix、Tailwind CSS layout utilities。
 - Client state：TanStack Query；表單：React Hook Form。
-- API：Hono 與 `@hono/node-server`。
-- Database：PostgreSQL 與 raw SQL migrations。
+- API：Hono，搭配 `@hono/node-server` 或 Cloudflare Workers。
+- Database：PostgreSQL、Node SQLite 或 SQLite-backed Durable Objects；Worker 收據使用私有 R2。
 - Tests：Vitest、Testing Library、Playwright 與 axe。
 - Formatting and linting：Biome。
 
@@ -206,10 +255,10 @@ TanStack Query 只在 API 成功後更新 server state。React Hook Form 管理�
 
 ## CI
 
-`.github/workflows/ci.yml` 會：
+`.github/workflows/ci.yml` 使用 locked dependencies，分開驗證：
 
-1. 安裝 locked dependencies 與 Playwright Chromium。
-2. 執行 `npm run check`。
-3. 套用 migrations 並執行 E2E tests。
-4. 建置 production image。
-5. 以 disposable PostgreSQL 驗證 API、SPA 與 container restart。
+1. PostgreSQL：`npm run check`、migrations、production image、外部 DB 與預設 Compose 的重啟。
+2. SQLite：build、`test:sqlite`、migrations、直接啟動 Node、以原 volume 重建容器。此 job 不啟動 PostgreSQL。
+3. Worker：`cf deploy --dry-run` 與 `test:worker`，不發布。
+
+`.github/workflows/e2e.yml` 另以 Chromium 分別執行三種後端的 Playwright 測試。各目標的結果須分開核對；未提供測試資料庫而跳過的測試不算通過。

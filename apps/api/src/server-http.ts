@@ -1,10 +1,10 @@
-import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import type { User } from "./server-support.js";
 
 export type OtterEnv = {
   Variables: {
     user: User;
+    remoteAddress?: string;
     requestBody: unknown;
   };
 };
@@ -13,7 +13,7 @@ export type OtterApp = Hono<OtterEnv>;
 export type OtterContext = Context<OtterEnv>;
 export type OtterMiddleware = MiddlewareHandler<OtterEnv>;
 
-class RequestBodyError extends Error {
+export class RequestBodyError extends Error {
   constructor(
     readonly status: 400 | 413,
     message: string,
@@ -38,10 +38,18 @@ export const parseRequestBody: OtterMiddleware = async (context, next) => {
 export function requestRemoteAddress(
   context: OtterContext,
 ): string | undefined {
+  return context.get("remoteAddress");
+}
+
+export function parseJson(bytes: Uint8Array, restore: boolean): unknown {
+  if (bytes.byteLength > (restore ? 10 : 1) * 1024 * 1024) {
+    throw new RequestBodyError(413, "請求內容太大");
+  }
+  if (bytes.byteLength === 0) return {};
   try {
-    return getConnInfo(context).remote.address;
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return undefined;
+    throw new RequestBodyError(400, "JSON 格式錯誤");
   }
 }
 
@@ -60,22 +68,8 @@ async function parseBody(context: OtterContext): Promise<unknown> {
   }
 
   const bytes = new Uint8Array(await context.req.arrayBuffer());
-  const limit = context.req.path === "/api/trips/restore" ? 10 : 1;
-  const limitBytes = limit * 1024 * 1024;
-  if (bytes.byteLength > limitBytes && contentType === "application/json") {
-    throw new RequestBodyError(413, "請求內容太大");
-  }
-
-  if (contentType === "application/json") {
-    if (bytes.byteLength === 0) {
-      return {};
-    }
-    try {
-      return JSON.parse(new TextDecoder().decode(bytes));
-    } catch {
-      throw new RequestBodyError(400, "JSON 格式錯誤");
-    }
-  }
+  if (contentType === "application/json")
+    return parseJson(bytes, context.req.path === "/api/trips/restore");
 
   if (
     contentType === "image/jpeg" ||

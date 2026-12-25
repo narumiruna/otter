@@ -3,7 +3,7 @@ import {
   isExpenseExchangeRate,
 } from "@narumitw/otter-core/money";
 import type { SettlementPayment, Trip } from "@narumitw/otter-core/settlement";
-import type { PoolClient } from "pg";
+import type { Queryable } from "./database.js";
 import {
   ExpenseRateError,
   expenseExchangeRate,
@@ -60,7 +60,7 @@ export function paymentSnapshot(
 }
 
 export async function savePaymentRates(
-  client: PoolClient,
+  client: Queryable,
   trip: Trip,
   rates: PreparedRates | null,
 ) {

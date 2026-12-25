@@ -5,8 +5,8 @@ import {
   randomBytes,
 } from "node:crypto";
 import type { Credential } from "@earendil-works/pi-ai";
-import type { AiConnection } from "@narumitw/otter-contracts";
-import type { Pool as PgPool, PoolClient } from "pg";
+import type { AiConnection, AiSettings } from "@narumitw/otter-contracts";
+import { type Database, forUpdate, type Queryable } from "./database.js";
 import { withTransaction } from "./server-support.js";
 
 // Invalid or absent configuration disables new connections. Never generate a key.
@@ -94,13 +94,13 @@ export function aiDeviceId(key: Buffer): string {
 
 // Serialize preference saves, credential replacement, and disconnect on the user row.
 export async function withAiUserLock<T>(
-  pool: PgPool,
+  pool: Database,
   user: string,
-  fn: (client: PoolClient) => Promise<T>,
+  fn: (client: Queryable) => Promise<T>,
 ): Promise<T> {
   return withTransaction(pool, async (client) => {
     const result = await client.query(
-      "SELECT id FROM users WHERE id = $1 FOR UPDATE",
+      `SELECT id FROM users WHERE id = $1${forUpdate(client)}`,
       [user],
     );
     if (!result.rowCount) throw new Error("Account no longer exists");
@@ -108,7 +108,44 @@ export async function withAiUserLock<T>(
   });
 }
 
-export function aiCredentialStore(pool: PgPool, key: Buffer | undefined) {
+export async function readAiSettings(
+  db: Queryable,
+  user: string,
+): Promise<AiSettings | null> {
+  const result = await db.query<AiSettings>(
+    `SELECT provider, model, thinking_level AS "thinkingLevel"
+     FROM user_ai_settings WHERE user_id = $1`,
+    [user],
+  );
+  return result.rows[0] ?? null;
+}
+
+export function saveAiSettings(
+  pool: Database,
+  user: string,
+  settings: AiSettings,
+): Promise<AiSettings | undefined> {
+  return withAiUserLock(pool, user, async (client) => {
+    const connection = await client.query(
+      "SELECT provider FROM user_ai_credentials WHERE user_id = $1 AND provider = $2",
+      [user, settings.provider],
+    );
+    if (!connection.rowCount) return undefined;
+    const result = await client.query<AiSettings>(
+      `INSERT INTO user_ai_settings (user_id, provider, model, thinking_level)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id) DO UPDATE
+       SET provider = EXCLUDED.provider,
+           model = EXCLUDED.model,
+           thinking_level = EXCLUDED.thinking_level
+       RETURNING provider, model, thinking_level AS "thinkingLevel"`,
+      [user, settings.provider, settings.model, settings.thinkingLevel],
+    );
+    return result.rows[0];
+  });
+}
+
+export function aiCredentialStore(pool: Database, key: Buffer | undefined) {
   return {
     async list(user: string): Promise<AiConnection[]> {
       const result = await pool.query<AiConnection>(

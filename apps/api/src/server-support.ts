@@ -16,20 +16,15 @@ import {
   calculateSettlements,
 } from "@narumitw/otter-core/settlement";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import type {
-  Pool as PgPool,
-  PoolClient,
-  QueryResult,
-  QueryResultRow,
-} from "pg";
-import pg from "pg";
+import { forUpdate, type Queryable, sqlNow } from "./database.js";
+
 import {
   bearerTokenFromRequest,
   userFromApiToken,
 } from "./server-api-tokens.js";
 import type { OtterContext, OtterMiddleware } from "./server-http.js";
 
-const { Pool } = pg;
+export { withTransaction } from "./database.js";
 
 export type User = {
   id: string;
@@ -51,13 +46,6 @@ export type LoadedTrip = VersionedTrip & {
   currentUserRole?: TripRole;
   collaborators?: TripCollaborator[];
   shareLinks?: TripShareLink[];
-};
-
-type Queryable = {
-  query<Row extends QueryResultRow = QueryResultRow>(
-    text: string,
-    values?: unknown[],
-  ): Promise<QueryResult<Row>>;
 };
 
 type UserRow = {
@@ -320,7 +308,9 @@ export function participantNameExists(
 // Serialize name checks and writes across create, restore, rename, and copy.
 // Existing-trip mutations must lock the trip before this user row.
 export async function lockTripNamesForUser(db: Queryable, userId: string) {
-  await db.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+  await db.query(`SELECT id FROM users WHERE id = $1${forUpdate(db)}`, [
+    userId,
+  ]);
 }
 
 export async function tripNameExistsForUser(
@@ -329,12 +319,21 @@ export async function tripNameExistsForUser(
   name: string,
   exceptTripId?: string,
 ): Promise<boolean> {
+  if (db.dialect === "sqlite") {
+    // SQLite lower() only folds ASCII. The writer lock covers this check.
+    const { rows } = await db.query<{ name: string }>(
+      "SELECT name FROM trips WHERE owner_id = $1 AND ($2 IS NULL OR id <> $2)",
+      [ownerId, exceptTripId ?? null],
+    );
+    const key = name.trim().toLowerCase();
+    return rows.some((row) => row.name.trim().toLowerCase() === key);
+  }
   const result = await db.query(
     `SELECT 1
      FROM trips
      WHERE owner_id = $1
        AND lower(trim(name)) = lower(trim($2))
-       AND ($3::text IS NULL OR id <> $3)
+       AND (CAST($3 AS text) IS NULL OR id <> $3)
      LIMIT 1`,
     [ownerId, name, exceptTripId ?? null],
   );
@@ -390,15 +389,6 @@ function rowToTrip(
   };
 }
 
-export function isPgCode(error: unknown, code: string): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    (error as { code?: unknown }).code === code
-  );
-}
-
 export function currentUser(context: OtterContext): User {
   const user = context.get("user");
   if (!user) {
@@ -407,40 +397,14 @@ export function currentUser(context: OtterContext): User {
   return user;
 }
 
-function databaseUrl(): string {
-  const value = process.env.DATABASE_URL;
-  if (!value) {
-    throw new Error("DATABASE_URL is required");
-  }
-  return value;
-}
-
-export function createPool(): PgPool {
-  return new Pool({ connectionString: databaseUrl() });
-}
-
-export async function withTransaction<T>(
-  pool: PgPool,
-  callback: (client: PoolClient) => Promise<T>,
-): Promise<T> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const result = await callback(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 export async function findUserByUsername(
   db: Queryable,
   username: string,
 ): Promise<User | undefined> {
+  if (db.principal) {
+    const candidate = db.principal.collaborator;
+    return candidate?.username === username ? candidate : undefined;
+  }
   const result = await db.query<UserRow>(
     `SELECT id, name, username, password_hash, created_at
      FROM users
@@ -473,19 +437,21 @@ export async function userFromSessionRequest(
   db: Queryable,
   req: Request,
 ): Promise<User | undefined> {
+  if (db.principal) return db.principal.session;
   const sessionId = getCookie(req, "otter_session");
   if (!sessionId) {
     return undefined;
   }
 
-  await db.query("DELETE FROM sessions WHERE id = $1 AND expires_at <= now()", [
-    sessionId,
-  ]);
+  await db.query(
+    `DELETE FROM sessions WHERE id = $1 AND expires_at <= ${sqlNow(db)}`,
+    [sessionId],
+  );
   const result = await db.query<UserRow>(
     `SELECT users.id, users.name, users.username, users.password_hash, users.created_at
      FROM sessions
      JOIN users ON users.id = sessions.user_id
-     WHERE sessions.id = $1 AND sessions.expires_at > now()`,
+     WHERE sessions.id = $1 AND sessions.expires_at > ${sqlNow(db)}`,
     [sessionId],
   );
   const row = result.rows[0];
@@ -496,6 +462,7 @@ export async function userFromRequest(
   db: Queryable,
   req: Request,
 ): Promise<User | undefined> {
+  if (db.principal) return db.principal.user;
   if (req.headers.get("authorization")) {
     const bearerToken = bearerTokenFromRequest(req);
     return bearerToken ? userFromApiToken(db, bearerToken) : undefined;
@@ -552,7 +519,10 @@ async function loadTrip(
                 trip_members.role AS current_user_role
          FROM trips
          JOIN trip_members ON trip_members.trip_id = trips.id
-         WHERE trips.id = $1 AND trip_members.user_id = $2`,
+         WHERE trips.id = $1 AND trip_members.user_id = $2
+         AND NOT EXISTS (SELECT 1 FROM trip_share_links link
+          WHERE link.guest_user_id = trip_members.user_id
+            AND (link.revoked_at IS NOT NULL OR link.expires_at <= ${sqlNow(db)}))`,
         [tripId, userId],
       )
     : await db.query<TripRow>(
@@ -576,7 +546,9 @@ async function loadTrip(
     );
   const readExpenses = () =>
     db.query<ExpenseRow>(
-      `SELECT id, version, expense_revision_snapshot(expenses) AS snapshot
+      db.dialect === "sqlite"
+        ? "SELECT id, version, snapshot FROM expense_snapshots WHERE trip_id = $1 ORDER BY created_at, id"
+        : `SELECT id, version, expense_revision_snapshot(expenses) AS snapshot
        FROM expenses
        WHERE trip_id = $1
        ORDER BY created_at, id`,
@@ -584,7 +556,7 @@ async function loadTrip(
     );
   const readPayments = () =>
     db.query<SettlementPaymentRow>(
-      `SELECT id, from_id, to_id, amount_minor, currency, paid_at::text AS paid_at, exchange_rate, exchange_rate_bridge, note, created_at
+      `SELECT id, from_id, to_id, amount_minor, currency, CAST(paid_at AS text) AS paid_at, exchange_rate, exchange_rate_bridge, note, created_at
        FROM settlement_payments
        WHERE trip_id = $1
        ORDER BY paid_at, created_at, id`,
@@ -630,7 +602,7 @@ async function loadTrip(
     tripMembersResult,
     shareLinksResult,
   ] =
-    db instanceof Pool
+    "connect" in db && !("release" in db)
       ? await Promise.all([
           readParticipants(),
           readExpenses(),
@@ -666,8 +638,8 @@ async function loadTrip(
     ...(exchangeRatesResult.rows.length > 0 ? { exchangeRates } : {}),
     collaborators: tripMembersResult.rows.map((row) => ({
       createdAt: iso(row.created_at),
-      username: row.username,
-      name: row.name,
+      username: db.principal?.profiles?.[row.user_id]?.username ?? row.username,
+      name: db.principal?.profiles?.[row.user_id]?.name ?? row.name,
       role: row.role,
       userId: row.user_id,
     })),
