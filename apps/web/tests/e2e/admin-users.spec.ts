@@ -45,8 +45,18 @@ test("the admin directory preserves an expense draft across Back, Forward and ac
   await trigger.focus();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("menuitem", { name: "All users" })).toBeFocused();
+  const siteMenu = page.getByRole("menuitem", { name: "Site administration" });
+  await expect(siteMenu).toBeFocused();
   await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(`${source}&account=admin`);
+  await expect(
+    page.getByRole("heading", { name: "Site settings" }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("switch", { name: "Allow public registration" }),
+  ).toBeChecked();
+  const users = page.getByRole("button", { name: "All users" });
+  await users.click();
   await expect(page).toHaveURL(`${source}&account=users`);
   await expect(page.getByRole("heading", { name: "All users" })).toBeFocused();
   await expect(draft).not.toBeVisible();
@@ -60,12 +70,10 @@ test("the admin directory preserves an expense draft across Back, Forward and ac
   await page.goForward();
   await expect(table).toBeVisible();
   await trigger.click();
-  await expect(
-    page.getByRole("menuitem", { name: "All users" }),
-  ).toHaveAttribute("aria-current", "page");
+  await expect(siteMenu).toHaveAttribute("aria-current", "page");
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowDown");
-  await expect(page.getByRole("menuitem", { name: "All users" })).toBeFocused();
+  await expect(siteMenu).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(trigger).toBeFocused();
   await expect(table).toBeVisible();
@@ -73,7 +81,8 @@ test("the admin directory preserves an expense draft across Back, Forward and ac
   await page.getByRole("menuitem", { name: "Account settings" }).click();
   await expect(page).toHaveURL(`${source}&account=settings`);
   await trigger.click();
-  await page.getByRole("menuitem", { name: "All users" }).click();
+  await siteMenu.click();
+  await users.click();
   await expect(table).toBeVisible();
   await page.getByRole("button", { name: "Back to groups" }).click();
   await expect(page).toHaveURL(source);
@@ -105,6 +114,15 @@ test("the mobile directory keeps long names, roles and dates visible without hor
     ),
   ).toBe(true);
   await accessible(page);
+  const sections = page.getByRole("combobox", { name: "網站管理" });
+  await sections.selectOption({ label: "網站設定" });
+  await expect(
+    page.getByRole("switch", { name: "允許公開註冊" }),
+  ).toBeChecked();
+  await expectNoOverflow(page);
+  await accessible(page);
+  await sections.selectOption({ label: "所有使用者" });
+  await expect(table).toBeVisible();
   await page.getByRole("button", { name: "返回群組" }).click();
   await expect(page).toHaveURL(`/?trip=${trip.id}`);
   await expect(table).toHaveCount(0);
@@ -134,8 +152,13 @@ test("an ordinary account cannot open the directory even as a group owner", asyn
   await expect(
     page.getByRole("menuitem", { name: "Account settings" }),
   ).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "All users" })).toHaveCount(
-    0,
+  await expect(
+    page.getByRole("menuitem", { name: "Site administration" }),
+  ).toHaveCount(0);
+  await page.goto("/?account=admin");
+  await expect(page.getByRole("alert")).toHaveText(
+    "Only administrators can view this page.",
   );
+  await expect(page.getByRole("switch")).toHaveCount(0);
   expect(requests).toEqual([]);
 });

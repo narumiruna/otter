@@ -2,6 +2,7 @@ import { type Queryable, sqliteError } from "./database.js";
 
 const booleans = new Set([
   "allow_api_writes",
+  "public_registration_enabled",
   "visa_settlement_enabled",
   "backed_up",
 ]);

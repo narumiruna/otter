@@ -1,3 +1,4 @@
+import type { SiteSettings } from "@narumitw/otter-contracts";
 import type { LoginCredentials } from "./auth-screen.js";
 import {
   ApiResponseError,
@@ -8,6 +9,10 @@ import {
 } from "./client-support.js";
 import { writeHistoryLocation } from "./workspace-history.js";
 
+type AppConfig = SiteSettings & {
+  devLoginCredentials: LoginCredentials | null;
+};
+
 type TripCollection = {
   archivedTrips?: TripSummary[];
   trips: TripSummary[];
@@ -16,6 +21,7 @@ type TripCollection = {
 export type AppBootstrap = {
   archivedTrips: TripSummary[];
   devLoginCredentials?: LoginCredentials;
+  publicRegistrationEnabled?: boolean;
   readonlyShare: boolean;
   guestShare?: boolean;
   pendingShare?: string;
@@ -47,7 +53,7 @@ export async function fetchAppBootstrap(
     }
     if ("mode" in share && share.mode === "signed-in-edit") {
       const [config, me] = await Promise.all([
-        api<{ devLoginCredentials: LoginCredentials | null }>("/api/config"),
+        api<AppConfig>("/api/config"),
         api<{ user: User | null }>("/api/me"),
       ]);
       if (me.user) {
@@ -72,6 +78,7 @@ export async function fetchAppBootstrap(
       return {
         archivedTrips: [],
         devLoginCredentials: config.devLoginCredentials ?? undefined,
+        publicRegistrationEnabled: config.publicRegistrationEnabled,
         pendingShare: share.tripName,
         readonlyShare: false,
         selected: null,
@@ -103,13 +110,14 @@ export async function fetchAppBootstrap(
   }
 
   const [config, me] = await Promise.all([
-    api<{ devLoginCredentials: LoginCredentials | null }>("/api/config"),
+    api<AppConfig>("/api/config"),
     api<{ user: User | null }>("/api/me"),
   ]);
   if (!me.user) {
     return {
       archivedTrips: [],
       devLoginCredentials: config.devLoginCredentials ?? undefined,
+      publicRegistrationEnabled: config.publicRegistrationEnabled,
       readonlyShare: false,
       selected: null,
       trips: [],

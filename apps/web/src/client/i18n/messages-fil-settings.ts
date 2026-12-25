@@ -22,7 +22,7 @@ export const filSettings = {
   signedInEditLink: "Mag-edit pagkatapos mag-sign in",
   anyoneEditLink: "Maaaring mag-edit ang sinumang may link",
   signedInEditLinkDescription:
-    "Pagkatapos mag-sign in o magparehistro, magiging katuwang ang mga bisita. Hindi maaalis ang mga sumali na kapag pinawalang-bisa ang link.",
+    "Pagkatapos mag-sign in, magiging katuwang ang mga bisita. Hindi maaalis ang mga sumali na kapag pinawalang-bisa ang link.",
   anyoneEditLinkDescription:
     "Maaaring mag-edit ng mga gastos at kalahok ang sinumang may link nang hindi nagsa-sign in. Ibahagi lamang ito sa mga taong pinagkakatiwalaan mo; agad na magkakabisa ang pagpapawalang-bisa.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

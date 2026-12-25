@@ -117,7 +117,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       const items = menu.getByRole("menuitem");
       await expect(items).toHaveCount(4);
       await expect(items.nth(0)).toHaveAccessibleName(messages.accountSettings);
-      await expect(items.nth(1)).toHaveAccessibleName(messages.allUsers);
+      await expect(items.nth(1)).toHaveAccessibleName(
+        messages.siteAdministration,
+      );
       await expect(items.nth(2)).toHaveAccessibleName(
         `${messages.language} Nederlands`,
       );

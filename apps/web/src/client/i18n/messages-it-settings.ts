@@ -26,7 +26,7 @@ export const itSettings = {
   signedInEditLink: "Modifica dopo l'accesso",
   anyoneEditLink: "Chiunque abbia il link può modificare",
   signedInEditLinkDescription:
-    "Dopo l'accesso o la registrazione, i visitatori diventano collaboratori. La revoca del link non rimuove le persone già entrate.",
+    "Dopo l'accesso, i visitatori diventano collaboratori. La revoca del link non rimuove le persone già entrate.",
   anyoneEditLinkDescription:
     "Chiunque abbia il link può modificare spese e partecipanti senza accedere. Condividilo solo con persone fidate; la revoca ha effetto immediato.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

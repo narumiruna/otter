@@ -26,7 +26,7 @@ export const ptSettings = {
   signedInEditLink: "Editar após fazer login",
   anyoneEditLink: "Qualquer pessoa com o link pode editar",
   signedInEditLinkDescription:
-    "Após fazer login ou se cadastrar, os visitantes se tornam colaboradores. Revogar o link não remove as pessoas que já entraram.",
+    "Após fazer login, os visitantes se tornam colaboradores. Revogar o link não remove as pessoas que já entraram.",
   anyoneEditLinkDescription:
     "Qualquer pessoa com o link pode editar despesas e participantes sem fazer login. Compartilhe apenas com pessoas de confiança; a revogação tem efeito imediato.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

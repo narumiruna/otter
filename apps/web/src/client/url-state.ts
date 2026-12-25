@@ -1,8 +1,11 @@
-export type AccountPage = "settings" | "users";
+export type AdminPage = "admin" | "users";
+export type AccountPage = "settings" | AdminPage;
 
 export function readAccountPage(url: URL): AccountPage | null {
   const page = url.searchParams.get("account");
-  return page === "settings" || page === "users" ? page : null;
+  return page === "settings" || page === "admin" || page === "users"
+    ? page
+    : null;
 }
 
 export function writeAccountPage(url: URL, page: AccountPage | null): string {

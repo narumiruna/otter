@@ -26,7 +26,7 @@ export const plSettings = {
   signedInEditLink: "Edycja po zalogowaniu",
   anyoneEditLink: "Każdy z linkiem może edytować",
   signedInEditLinkDescription:
-    "Po zalogowaniu lub rejestracji odwiedzający stają się współpracownikami. Unieważnienie linku nie usuwa osób, które już dołączyły.",
+    "Po zalogowaniu odwiedzający stają się współpracownikami. Unieważnienie linku nie usuwa osób, które już dołączyły.",
   anyoneEditLinkDescription:
     "Każdy z linkiem może edytować wydatki i uczestników bez logowania. Udostępniaj go tylko zaufanym osobom; unieważnienie działa natychmiast.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

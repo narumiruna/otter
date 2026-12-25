@@ -40,6 +40,8 @@ type AuthScreenProps = {
   onPasskeyRegister?: (username: string) => Promise<void> | void;
   onRegister: (credentials: RegisterCredentials) => Promise<void> | void;
   passkeySupported?: boolean;
+  // A failed refresh after logout leaves the current policy unknown.
+  publicRegistrationEnabled?: boolean | null;
 };
 
 export function AuthScreen({
@@ -51,10 +53,12 @@ export function AuthScreen({
   onPasskeyRegister,
   onRegister,
   passkeySupported = false,
+  publicRegistrationEnabled = true,
   registerError,
 }: AuthScreenProps) {
   const { locale, messages, setLocale } = useI18n();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [requestedMode, setMode] = useState<"login" | "register">("login");
+  const mode = publicRegistrationEnabled ? requestedMode : "login";
   const login = useForm<LoginCredentials>({
     defaultValues: devLoginCredentials ?? { username: "", password: "" },
   });
@@ -246,17 +250,25 @@ export function AuthScreen({
                     </Button>
                   </>
                 ) : null}
-                <p className="text-center text-sm text-muted-foreground">
-                  {messages.needAnAccount}{" "}
-                  <button
-                    className="auth-switch"
-                    disabled={Boolean(busyAction)}
-                    type="button"
-                    onClick={() => setMode("register")}
-                  >
-                    {messages.createAccount}
-                  </button>
-                </p>
+                {publicRegistrationEnabled !== null && (
+                  <p className="text-center text-sm text-muted-foreground">
+                    {publicRegistrationEnabled ? (
+                      <>
+                        {messages.needAnAccount}{" "}
+                        <button
+                          className="auth-switch"
+                          disabled={Boolean(busyAction)}
+                          type="button"
+                          onClick={() => setMode("register")}
+                        >
+                          {messages.createAccount}
+                        </button>
+                      </>
+                    ) : (
+                      <span role="status">{messages.registrationClosed}</span>
+                    )}
+                  </p>
+                )}
               </FieldGroup>
             </form>
           ) : (

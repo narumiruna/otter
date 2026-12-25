@@ -25,6 +25,7 @@ const migrations = [
   "001_schema.sql",
   "002_expense_snapshots.sql",
   "003_user_roles.sql",
+  "004_site_settings.sql",
 ];
 const applicationId = 0x4f545452; // OTTR
 

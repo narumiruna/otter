@@ -10,7 +10,7 @@ import {
   writeWorkspaceLocation,
 } from "./url-state.js";
 
-test.each(["settings", "users"] as const)(
+test.each(["settings", "admin", "users"] as const)(
   "account page %s preserves the workspace location",
   (page) => {
     const source = new URL(

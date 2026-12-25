@@ -159,7 +159,17 @@ Migration 022 為 `participants` 新增可空的 `settled_by_id`（同群組外�
 
 註冊、密碼登入及 `GET /api/me`、`PATCH /api/me` 回傳的帳號物件包含 `role`（`admin` 或 `user`）。開發環境在空白資料庫建立的預設帳號是第一個帳號，因此取得 `admin`。重新執行初始化不會更改既有角色。
 
-管理員從帳號選單開啟 `?account=users`。瀏覽器透過 `GET /api/admin/users` 讀取清單。Node 使用站台資料庫，Worker 使用 AccountRegistry。
+管理員從帳號選單開啟「網站管理」。`?account=admin` 顯示網站設定，`?account=users` 直接開啟使用者清單。Node 使用站台資料庫，Worker 使用 AccountRegistry。
+
+### 公開註冊
+
+- `GET /api/config` 回傳 `publicRegistrationEnabled`（布林值）與原有的 `devLoginCredentials`。此回應不可快取。
+- `PATCH /api/admin/settings` 接受例如 `{"publicRegistrationEnabled":false}`，回傳儲存的設定。僅接受管理員的瀏覽器 session，授權規則與使用者清單相同。缺少此欄位或值不是布林值時，回傳 400。
+- 關閉後，`POST /api/auth/register`、`POST /api/auth/passkey/register/options` 和 `POST /api/auth/passkey/register/verify` 拒絕公開註冊，回傳 403 與 `code: "registration_closed"`。建立帳號的 transaction 會再次檢查設定。既有帳號的 `/api/passkeys/registration/*` 不受影響。
+
+### 使用者清單
+
+瀏覽器透過 `GET /api/admin/users` 讀取清單。
 
 - 僅接受管理員的瀏覽器 session。缺少有效 session，或帶有 `Authorization` 或 `X-Otter-Share-Token` header，回傳 401。一般使用者的 session 回傳 403。回應設為 `Cache-Control: private, no-store`。
 - 查詢參數均為選填，格式錯誤時回傳 400。例如 `GET /api/admin/users?search=lee&role=user&order=desc&page=1`。

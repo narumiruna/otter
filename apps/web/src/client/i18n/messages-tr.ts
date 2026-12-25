@@ -142,6 +142,27 @@ export const tr = {
   newestFirst: "Önce en yeni",
   allRoles: "Tümü",
   adminOnly: "Bu sayfayı yalnızca yöneticiler görüntüleyebilir.",
+  siteAdministration: "Site yönetimi",
+  siteSettings: "Site ayarları",
+  allowPublicRegistration: "Herkese açık kayda izin ver",
+  publicRegistrationDescription:
+    "Bu seçenek açıkken ziyaretçiler parola veya Passkey ile hesap oluşturabilir.",
+  registrationOn: "Açık",
+  registrationOff: "Kapalı",
+  registrationUnaffected:
+    "Mevcut hesabı olanlar oturum açmaya devam edebilir ve paylaşılan bağlantılar çalışmaya devam eder.",
+  closeRegistrationTitle: "Herkese açık kayıt kapatılsın mı?",
+  closeRegistrationDetail:
+    "Ziyaretçiler kayıt işlemine başlamış olsalar bile hesap oluşturamayacak.",
+  closeRegistration: "Kaydı kapat",
+  registrationClosed:
+    "Kayıt kapalı. Hesabınız varsa yine de oturum açabilirsiniz.",
+  siteSettingsSaved: "Site ayarları kaydedildi.",
+  siteSettingsSaveFailed:
+    "Değişiklik doğrulanamadı. Geçerli ayarı kontrol edip tekrar deneyin.",
+  siteSettingsLoadFailed: "Site ayarları yüklenemedi.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("{name} grubunu düzenlemek için oturum açın.", values),
   noMatchingUsers: "Eşleşen kullanıcı bulunamadı",
   readOnlyLabel: "Salt okunur",
   previousPage: "Önceki sayfa",

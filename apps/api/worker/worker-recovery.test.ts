@@ -126,6 +126,18 @@ describe("worker integration: recovery", () => {
     expect(mcp.headers.get("www-authenticate")).toBe('Bearer realm="otter"');
   });
 
+  test("the registration setting survives a registry restart", async () => {
+    const { baseUrl, restart } = await local();
+    const admin = await register(baseUrl, "alice");
+    await admin.json("/api/admin/settings", {
+      method: "PATCH",
+      body: { publicRegistrationEnabled: false },
+    });
+    expect(await http(await restart()).json("/api/config")).toMatchObject({
+      publicRegistrationEnabled: false,
+    });
+  });
+
   test("registration limits survive eviction and restart", async () => {
     const { baseUrl, restart } = await local();
     for (let i = 0; i < 5; i++)
@@ -161,9 +173,11 @@ describe("worker integration: recovery", () => {
     const legacy = { version: 1, user: "alice", objects: [] };
     expect(await registry("legacy")).toEqual(legacy);
     expect(await trip("interrupt")).toEqual(legacy);
-    await restart();
+    expect(await http(await restart()).json("/api/config")).toMatchObject({
+      publicRegistrationEnabled: true,
+    });
     expect(await registry("schema")).toEqual({
-      version: 3,
+      version: 4,
       user: "alice",
       userRole: "admin",
       objects: ["indexed_trips"],

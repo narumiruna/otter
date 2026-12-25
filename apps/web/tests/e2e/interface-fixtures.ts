@@ -131,7 +131,9 @@ export async function mockWorkspace(
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/config")
-      await route.fulfill({ json: { devLoginCredentials: null } });
+      await route.fulfill({
+        json: { devLoginCredentials: null, publicRegistrationEnabled: true },
+      });
     else if (path === "/api/me")
       await route.fulfill({
         json: {

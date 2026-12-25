@@ -205,6 +205,27 @@ export const plAccount = {
   newestFirst: "Od najnowszych",
   allRoles: "Wszystkie",
   adminOnly: "Tylko administratorzy mogą wyświetlić tę stronę.",
+  siteAdministration: "Administracja witryną",
+  siteSettings: "Ustawienia witryny",
+  allowPublicRegistration: "Zezwól na publiczną rejestrację",
+  publicRegistrationDescription:
+    "Po włączeniu tej opcji odwiedzający mogą utworzyć konto za pomocą hasła lub klucza Passkey.",
+  registrationOn: "Włączona",
+  registrationOff: "Wyłączona",
+  registrationUnaffected:
+    "Osoby, które mają już konto, nadal mogą się logować, a udostępnione linki nadal działają.",
+  closeRegistrationTitle: "Zamknąć publiczną rejestrację?",
+  closeRegistrationDetail:
+    "Odwiedzający nie będą mogli utworzyć konta, nawet jeśli już rozpoczęli rejestrację.",
+  closeRegistration: "Zamknij rejestrację",
+  registrationClosed:
+    "Rejestracja jest zamknięta. Jeśli masz już konto, nadal możesz się zalogować.",
+  siteSettingsSaved: "Zapisano ustawienia witryny.",
+  siteSettingsSaveFailed:
+    "Nie udało się potwierdzić zmiany. Sprawdź bieżące ustawienie i spróbuj ponownie.",
+  siteSettingsLoadFailed: "Nie udało się wczytać ustawień witryny.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Zaloguj się, aby edytować {name}.", values),
   noMatchingUsers: "Brak pasujących użytkowników",
   readOnlyLabel: "Tylko do odczytu",
   previousPage: "Poprzednia strona",

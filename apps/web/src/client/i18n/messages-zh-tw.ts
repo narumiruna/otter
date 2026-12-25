@@ -642,7 +642,7 @@ export const zhTW = {
   signedInEditLink: "登入後編輯",
   anyoneEditLink: "持有連結即可編輯",
   signedInEditLinkDescription:
-    "使用者登入或註冊後點開連結，會成為此群組的協作者。撤銷連結不會移除已加入的人。",
+    "已登入的使用者開啟連結後，會成為此群組的協作者。撤銷連結不會移除已加入的人。",
   anyoneEditLinkDescription:
     "任何持有連結的人，不需登入就能編輯支出與分帳成員。請只傳給信任的人；撤銷後立即失效。",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

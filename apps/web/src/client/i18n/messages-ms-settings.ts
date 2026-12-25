@@ -22,7 +22,7 @@ export const msSettings = {
   signedInEditLink: "Sunting selepas log masuk",
   anyoneEditLink: "Sesiapa yang mempunyai pautan boleh menyunting",
   signedInEditLinkDescription:
-    "Selepas log masuk atau mendaftar, pelawat menjadi rakan kerjasama. Membatalkan pautan tidak membuang orang yang sudah menyertai.",
+    "Selepas log masuk, pelawat menjadi rakan kerjasama. Membatalkan pautan tidak membuang orang yang sudah menyertai.",
   anyoneEditLinkDescription:
     "Sesiapa yang mempunyai pautan boleh menyunting perbelanjaan dan peserta tanpa log masuk. Kongsi hanya dengan orang yang anda percayai; pembatalan berkuat kuasa serta-merta.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

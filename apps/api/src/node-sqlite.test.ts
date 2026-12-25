@@ -35,7 +35,7 @@ function connect(path?: string): DatabaseSync {
 
 function ledger(path?: string) {
   const db = connect(path);
-  expect(migrateSqlite(db)).toBe(3);
+  expect(migrateSqlite(db)).toBe(4);
   db.exec(`
     INSERT INTO users (id, name, username) VALUES ('u','User','owner'), ('v','Other','other');
     INSERT INTO trips (id, owner_id, name, base_currency) VALUES ('t','u','Trip','TWD'), ('s','v','Trip','USD');
@@ -94,7 +94,7 @@ test("migration command creates a private database and reuses it without logging
     expect(result.stdout).not.toContain(path);
     return result.stdout;
   }
-  expect(migrate()).toMatch(/created database file.*\nApplied 3 migration/);
+  expect(migrate()).toMatch(/created database file.*\nApplied 4 migration/);
   expect(statSync(path).mode & 0o077).toBe(0);
   expect(migrate()).toMatch(
     /opened existing database file.*\nNo pending migrations/,
@@ -106,6 +106,7 @@ test("a failed v1 upgrade rolls back the view and version, then succeeds after r
   const fixture = ledger(path);
   const before = snapshot(fixture);
   fixture.exec(`
+    DROP TABLE site_settings;
     DROP INDEX users_single_admin_idx;
     ALTER TABLE users DROP COLUMN role;
     UPDATE users SET created_at = '2026-01-01T00:00:00.000Z';
@@ -128,7 +129,10 @@ test("a failed v1 upgrade rolls back the view and version, then succeeds after r
       .get(),
   ).toBeUndefined();
   db.exec("DELETE FROM sessions WHERE id = 'stale'");
-  expect(migrateSqlite(db)).toBe(2);
+  expect(migrateSqlite(db)).toBe(3);
+  expect(db.prepare("SELECT * FROM site_settings").all()).toEqual([
+    { id: 1, public_registration_enabled: 1 },
+  ]);
   expect(db.prepare("SELECT id, role FROM users ORDER BY id").all()).toEqual([
     { id: "guest", role: "user" },
     { id: "u", role: "admin" },

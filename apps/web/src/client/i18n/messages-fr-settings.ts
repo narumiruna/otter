@@ -26,7 +26,7 @@ export const frSettings = {
   signedInEditLink: "Modification après connexion",
   anyoneEditLink: "Toute personne disposant du lien peut modifier",
   signedInEditLinkDescription:
-    "Après connexion ou inscription, les visiteurs deviennent collaborateurs. Révoquer le lien ne supprime pas les personnes qui ont déjà rejoint le groupe.",
+    "Après connexion, les visiteurs deviennent collaborateurs. Révoquer le lien ne supprime pas les personnes qui ont déjà rejoint le groupe.",
   anyoneEditLinkDescription:
     "Toute personne disposant du lien peut modifier les dépenses et les participants sans se connecter. Partagez-le uniquement avec des personnes de confiance ; la révocation prend effet immédiatement.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

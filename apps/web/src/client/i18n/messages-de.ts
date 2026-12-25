@@ -46,6 +46,28 @@ export const de = {
   newestFirst: "Neueste zuerst",
   allRoles: "Alle",
   adminOnly: "Nur Administratoren können diese Seite sehen.",
+  siteAdministration: "Websiteverwaltung",
+  siteSettings: "Website-Einstellungen",
+  allowPublicRegistration: "Öffentliche Registrierung erlauben",
+  publicRegistrationDescription:
+    "Wenn diese Option aktiviert ist, können Besucher mit einem Passwort oder Passkey ein Konto erstellen.",
+  registrationOn: "Ein",
+  registrationOff: "Aus",
+  registrationUnaffected:
+    "Die Anmeldung mit bestehenden Konten ist weiterhin möglich und geteilte Links funktionieren weiterhin.",
+  closeRegistrationTitle: "Öffentliche Registrierung schließen?",
+  closeRegistrationDetail:
+    "Besucher können keine Konten mehr erstellen, auch wenn sie bereits mit der Registrierung begonnen haben.",
+  closeRegistration: "Registrierung schließen",
+  registrationClosed:
+    "Die Registrierung ist geschlossen. Wenn du ein Konto hast, kannst du dich weiterhin anmelden.",
+  siteSettingsSaved: "Website-Einstellungen gespeichert.",
+  siteSettingsSaveFailed:
+    "Die Änderung konnte nicht bestätigt werden. Prüfe die aktuelle Einstellung und versuche es erneut.",
+  siteSettingsLoadFailed:
+    "Die Website-Einstellungen konnten nicht geladen werden.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Melde dich an, um {name} zu bearbeiten.", values),
   noMatchingUsers: "Keine passenden Benutzer gefunden",
   readOnlyLabel: "Nur lesen",
   previousPage: "Vorherige Seite",

@@ -50,6 +50,12 @@ import { registerReceiptRoutes } from "./server-receipts.js";
 import { registerSettlementPaymentRoutes } from "./server-settlement-payments.js";
 import { registerShareRoutes, requireUserOrShare } from "./server-sharing.js";
 import {
+  RegistrationClosedError,
+  readSiteSettings,
+  requirePublicRegistration,
+  updateSiteSettings,
+} from "./server-site-settings.js";
+import {
   apiWritesDisabledMessage,
   clearSessionCookie,
   createSession,
@@ -158,14 +164,37 @@ export function createApi(
     registerAiSettingsRoutes(app, pool, mustHaveBrowserSession, options.aiAuth);
     registerMcpRoutes(app, pool, options.dispatch);
 
-    app.get("/api/config", (context) => {
+    app.get("/api/config", async (context) => {
+      context.header("Cache-Control", "no-store");
       const credentials = options.devLoginCredentials;
       return context.json({
+        ...(await readSiteSettings(pool)),
         devLoginCredentials: credentials
           ? { username: credentials.username, password: credentials.password }
           : null,
       });
     });
+
+    app.patch(
+      "/api/admin/settings",
+      privateBrowserRequest,
+      mustHaveBrowserSession,
+      async (context, next) => {
+        if (currentUser(context).role !== "admin")
+          return sendError(context, 403, "只有管理員可變更網站設定");
+        await next();
+      },
+      parseRequestBody,
+      async (context) => {
+        const { publicRegistrationEnabled } = requestBody(context);
+        if (typeof publicRegistrationEnabled !== "boolean")
+          return sendError(context, 400, "網站設定格式錯誤");
+
+        return context.json(
+          await updateSiteSettings(pool, { publicRegistrationEnabled }),
+        );
+      },
+    );
 
     app.get(
       "/api/admin/users",
@@ -271,6 +300,7 @@ export function createApi(
       if (legacyName && legacyName.length > 80) {
         return sendError(context, 400, "名稱最多 80 字");
       }
+      await requirePublicRegistration(pool, "read");
       if (await findUserByUsername(pool, normalizedUsername)) {
         return sendError(context, 409, "這個 Username 已經註冊");
       }
@@ -535,6 +565,8 @@ export function createApi(
   );
 
   app.onError((error, context) => {
+    if (error instanceof RegistrationClosedError)
+      return sendError(context, 403, "目前不開放註冊", "registration_closed");
     if ("errcode" in error && (error.errcode === 5 || error.errcode === 6)) {
       context.header("Retry-After", "1");
       return context.json({ error: "資料庫忙碌中，請稍後再試" }, 503);

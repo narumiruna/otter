@@ -19,7 +19,7 @@ export const koSettings = {
   signedInEditLink: "로그인 후 수정",
   anyoneEditLink: "링크를 가진 누구나 수정",
   signedInEditLinkDescription:
-    "로그인하거나 가입한 후 링크를 열면 공동 편집자가 됩니다. 링크를 폐기해도 이미 참여한 사람은 제거되지 않습니다.",
+    "로그인한 상태에서 링크를 열면 공동 편집자가 됩니다. 링크를 폐기해도 이미 참여한 사람은 제거되지 않습니다.",
   anyoneEditLinkDescription:
     "링크를 가진 누구나 로그인 없이 지출과 참여자를 수정할 수 있습니다. 신뢰하는 사람에게만 공유하세요. 폐기하면 즉시 무효화됩니다.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

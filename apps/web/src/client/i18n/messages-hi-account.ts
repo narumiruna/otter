@@ -189,6 +189,27 @@ export const hiAccount = {
   newestFirst: "सबसे नए पहले",
   allRoles: "सभी",
   adminOnly: "केवल व्यवस्थापक ही यह पेज देख सकते हैं।",
+  siteAdministration: "साइट प्रबंधन",
+  siteSettings: "साइट की सेटिंग",
+  allowPublicRegistration: "सभी को पंजीकरण की अनुमति दें",
+  publicRegistrationDescription:
+    "यह विकल्प चालू होने पर आगंतुक पासवर्ड या Passkey से खाता बना सकते हैं।",
+  registrationOn: "चालू",
+  registrationOff: "बंद",
+  registrationUnaffected:
+    "जिनके पास पहले से खाता है, वे अब भी साइन इन कर सकते हैं और साझा किए गए लिंक भी काम करते रहेंगे।",
+  closeRegistrationTitle: "सभी के लिए पंजीकरण बंद करें?",
+  closeRegistrationDetail:
+    "आगंतुक खाता नहीं बना पाएँगे, भले ही उन्होंने पंजीकरण शुरू कर दिया हो।",
+  closeRegistration: "पंजीकरण बंद करें",
+  registrationClosed:
+    "पंजीकरण बंद है। अगर आपका पहले से खाता है, तो आप अब भी साइन इन कर सकते हैं।",
+  siteSettingsSaved: "साइट की सेटिंग सहेज ली गई हैं।",
+  siteSettingsSaveFailed:
+    "बदलाव की पुष्टि नहीं हो सकी। मौजूदा सेटिंग जाँचें और फिर से कोशिश करें।",
+  siteSettingsLoadFailed: "साइट की सेटिंग लोड नहीं हो सकीं।",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("{name} में बदलाव करने के लिए साइन इन करें।", values),
   noMatchingUsers: "कोई मेल खाता उपयोगकर्ता नहीं मिला",
   readOnlyLabel: "केवल देखने के लिए",
   previousPage: "पिछला पेज",

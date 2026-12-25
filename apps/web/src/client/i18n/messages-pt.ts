@@ -44,6 +44,27 @@ export const pt = {
   newestFirst: "Mais recentes primeiro",
   allRoles: "Todas",
   adminOnly: "Somente administradores podem ver esta página.",
+  siteAdministration: "Administração do site",
+  siteSettings: "Configurações do site",
+  allowPublicRegistration: "Permitir cadastro público",
+  publicRegistrationDescription:
+    "Com esta opção ativada, os visitantes podem criar uma conta com uma senha ou uma Passkey.",
+  registrationOn: "Ativado",
+  registrationOff: "Desativado",
+  registrationUnaffected:
+    "Quem já tem conta pode continuar entrando e os links compartilhados continuam funcionando.",
+  closeRegistrationTitle: "Fechar o cadastro público?",
+  closeRegistrationDetail:
+    "Os visitantes não poderão criar contas, mesmo que já tenham iniciado o cadastro.",
+  closeRegistration: "Fechar cadastro",
+  registrationClosed:
+    "O cadastro está fechado. Se você já tem uma conta, ainda pode entrar.",
+  siteSettingsSaved: "Configurações do site salvas.",
+  siteSettingsSaveFailed:
+    "Não foi possível confirmar a alteração. Verifique a configuração atual e tente novamente.",
+  siteSettingsLoadFailed: "Não foi possível carregar as configurações do site.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Entre para editar {name}.", values),
   noMatchingUsers: "Nenhum usuário encontrado",
   readOnlyLabel: "Somente leitura",
   previousPage: "Página anterior",

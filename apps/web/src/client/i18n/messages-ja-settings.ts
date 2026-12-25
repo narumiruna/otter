@@ -22,7 +22,7 @@ export const jaSettings = {
   signedInEditLink: "ログイン後に編集",
   anyoneEditLink: "リンクを持つ人が編集可能",
   signedInEditLinkDescription:
-    "ログインまたは登録後にリンクを開くと共同編集者になります。リンクを取り消しても参加済みの人は削除されません。",
+    "ログイン後にリンクを開くと共同編集者になります。リンクを取り消しても参加済みの人は削除されません。",
   anyoneEditLinkDescription:
     "リンクを持つ人はログインなしで支出とメンバーを編集できます。信頼できる人にのみ共有してください。取り消すと即座に無効になります。",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

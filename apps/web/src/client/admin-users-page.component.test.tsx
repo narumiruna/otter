@@ -35,7 +35,7 @@ function openDirectory(fetch: typeof window.fetch) {
     <Theme>
       <I18nProvider initialLocale="en">
         <QueryClientProvider client={new QueryClient()}>
-          <AdminUsersPage user={admin} onClose={vi.fn()} />
+          <AdminUsersPage user={admin} />
         </QueryClientProvider>
       </I18nProvider>
     </Theme>,

@@ -108,6 +108,81 @@ test("reserving a passkey username does not reserve the admin role", async () =>
   expect(signup).toMatchObject({ user: { username: "pending", role: "user" } });
 });
 
+test("closure blocks pending passkey signup and password fallback but not enrollment or login", async () => {
+  const { baseUrl } = await backend();
+  const admin = await register(baseUrl, "alice");
+  const client = http(baseUrl);
+  const path = "/api/auth/passkey";
+  const username = "pending";
+  const pending = await client.json<Ceremony>(`${path}/register/options`, {
+    method: "POST",
+    body: { username },
+  });
+  const setRegistration = (publicRegistrationEnabled: boolean) =>
+    admin.json("/api/admin/settings", {
+      method: "PATCH",
+      body: { publicRegistrationEnabled },
+    });
+  await setRegistration(false);
+  const blocked = async (url: string, body: unknown) => {
+    const { data, response } = await api(baseUrl, url, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    expect(response.status).toBe(403);
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(data).toEqual({
+      error: "目前不開放註冊",
+      code: "registration_closed",
+    });
+  };
+  await blocked(`${path}/register/options`, { username: "another" });
+  await blocked(
+    `${path}/register/verify`,
+    authenticator().registration(pending),
+  );
+  await blocked("/api/auth/register", {
+    username,
+    challengeId: pending.challengeId,
+    password: "password123",
+  });
+
+  const key = authenticator();
+  const enrollment = await admin.json<Ceremony>(
+    "/api/passkeys/registration/options",
+    { method: "POST" },
+  );
+  await admin.json("/api/passkeys/registration/verify", {
+    method: "POST",
+    body: key.registration(enrollment),
+    status: 201,
+  });
+  const login = await client.json<Ceremony>(`${path}/options`, {
+    method: "POST",
+  });
+  const { response } = await api(baseUrl, `${path}/verify`, {
+    method: "POST",
+    body: JSON.stringify(key.authentication(login)),
+  });
+  expect(response.status).toBe(200);
+  const browser = http(baseUrl, { cookie: sessionCookie(response) });
+  expect(await browser.json("/api/me")).toEqual({ user: admin.user });
+  expect(await admin.json("/api/admin/users")).toMatchObject({
+    counts: { admin: 1, user: 0 },
+  });
+
+  await setRegistration(true);
+  const reopened = await client.json<Ceremony>(`${path}/register/options`, {
+    method: "POST",
+    body: { username: "another" },
+  });
+  await client.json(`${path}/register/verify`, {
+    method: "POST",
+    body: authenticator().registration(reopened),
+    status: 201,
+  });
+});
+
 test("the directory pages through passkey-only accounts in both registration orders", async () => {
   const { baseUrl } = await backend();
   const admin = await register(baseUrl, "admin");

@@ -141,6 +141,27 @@ export const vi = {
   newestFirst: "Đăng ký gần nhất",
   allRoles: "Tất cả",
   adminOnly: "Chỉ quản trị viên mới có thể xem trang này.",
+  siteAdministration: "Quản trị trang web",
+  siteSettings: "Cài đặt trang web",
+  allowPublicRegistration: "Cho phép đăng ký công khai",
+  publicRegistrationDescription:
+    "Khi bật tùy chọn này, khách truy cập có thể tạo tài khoản bằng mật khẩu hoặc Passkey.",
+  registrationOn: "Bật",
+  registrationOff: "Tắt",
+  registrationUnaffected:
+    "Người đã có tài khoản vẫn có thể đăng nhập và các liên kết đã chia sẻ vẫn hoạt động.",
+  closeRegistrationTitle: "Đóng đăng ký công khai?",
+  closeRegistrationDetail:
+    "Khách truy cập sẽ không thể tạo tài khoản, kể cả khi đã bắt đầu đăng ký.",
+  closeRegistration: "Đóng đăng ký",
+  registrationClosed:
+    "Hiện không mở đăng ký. Nếu đã có tài khoản, bạn vẫn có thể đăng nhập.",
+  siteSettingsSaved: "Đã lưu cài đặt trang web.",
+  siteSettingsSaveFailed:
+    "Không thể xác nhận thay đổi. Hãy kiểm tra cài đặt hiện tại và thử lại.",
+  siteSettingsLoadFailed: "Không thể tải cài đặt trang web.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Đăng nhập để chỉnh sửa {name}.", values),
   noMatchingUsers: "Không tìm thấy người dùng phù hợp",
   readOnlyLabel: "Chỉ xem",
   previousPage: "Trang trước",
