@@ -211,10 +211,10 @@ export function AppShell() {
   }, [accountPage]);
 
   function openAccountPage(page: AccountPage) {
-    if (accountPage === page || accountSettingsMutationActive) return;
+    if (accountPage === page || accountSettingsMutationActive) return false;
     const target = writeAccountPage(new URL(window.location.href), page);
     // Both account pages share one history entry above the current workspace.
-    tryWriteHistoryLocation(
+    return tryWriteHistoryLocation(
       target,
       accountPage
         ? { replace: true }

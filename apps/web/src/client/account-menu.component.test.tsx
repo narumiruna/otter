@@ -22,13 +22,13 @@ beforeEach(() => {
 
 function renderMenu({
   accountSettingsActive = false,
-  onOpenAccountSettings = vi.fn(),
+  onOpenAccountSettings = vi.fn(() => true),
   onSignOut = vi.fn(),
   signOutDisabled = false,
   signingOut = false,
 }: {
   accountSettingsActive?: boolean;
-  onOpenAccountSettings?: () => void;
+  onOpenAccountSettings?: () => boolean;
   onSignOut?: () => Promise<void> | void;
   signOutDisabled?: boolean;
   signingOut?: boolean;
@@ -51,7 +51,7 @@ function renderMenu({
 
 test("opens one account menu trigger with identity and account actions", async () => {
   const user = userEvent.setup();
-  const onOpenAccountSettings = vi.fn();
+  const onOpenAccountSettings = vi.fn(() => true);
   renderMenu({ onOpenAccountSettings });
 
   const trigger = screen.getByRole("button", {

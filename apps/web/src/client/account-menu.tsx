@@ -25,7 +25,7 @@ import type { AccountPage } from "./url-state.js";
 
 type AccountMenuProps = {
   accountPage: AccountPage | null;
-  onOpenAccountPage: (page: AccountPage) => void;
+  onOpenAccountPage: (page: AccountPage) => boolean;
   onSignOut: () => Promise<void> | void;
   accountActionsDisabled: boolean;
   signingOut: boolean;
@@ -86,10 +86,13 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
             onCloseAutoFocus={(event) => {
               const action = pendingAction.current;
               pendingAction.current = null;
-              if (!action || action === accountPage) return;
-              event.preventDefault();
-              if (action === "language") setLanguageOpen(true);
-              else onOpenAccountPage(action);
+              if (!action) return;
+              if (action === "language") {
+                event.preventDefault();
+                setLanguageOpen(true);
+              } else if (onOpenAccountPage(action)) {
+                event.preventDefault();
+              }
             }}
           >
             <DropdownMenu.Label className="account-menu-identity">
