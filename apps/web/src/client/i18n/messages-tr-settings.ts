@@ -89,7 +89,7 @@ export const trSettings = {
   signedInEditLink: "Oturum açtıktan sonra düzenleme",
   anyoneEditLink: "Bağlantıya sahip herkes düzenleyebilir",
   signedInEditLinkDescription:
-    "Ziyaretçiler oturum açtıktan veya kaydolduktan sonra ortak düzenleyici olur. Bağlantıyı iptal etmek daha önce katılan kişileri kaldırmaz.",
+    "Ziyaretçiler oturum açtıktan sonra ortak düzenleyici olur. Bağlantıyı iptal etmek daha önce katılan kişileri kaldırmaz.",
   anyoneEditLinkDescription:
     "Bağlantıya sahip herkes oturum açmadan giderleri ve katılımcıları düzenleyebilir. Yalnızca güvendiğiniz kişilerle paylaşın; iptal işlemi hemen geçerli olur.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

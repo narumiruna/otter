@@ -20,7 +20,7 @@ export const idSettings = {
   signedInEditLink: "Edit setelah masuk",
   anyoneEditLink: "Siapa pun yang memiliki tautan dapat mengedit",
   signedInEditLinkDescription:
-    "Setelah masuk atau mendaftar, pengunjung menjadi kolaborator. Mencabut tautan tidak menghapus orang yang sudah bergabung.",
+    "Setelah masuk, pengunjung menjadi kolaborator. Mencabut tautan tidak menghapus orang yang sudah bergabung.",
   anyoneEditLinkDescription:
     "Siapa pun yang memiliki tautan dapat mengedit pengeluaran dan peserta tanpa masuk. Bagikan hanya kepada orang yang Anda percaya; pencabutan langsung berlaku.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

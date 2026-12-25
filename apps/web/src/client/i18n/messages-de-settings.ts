@@ -26,7 +26,7 @@ export const deSettings = {
   signedInEditLink: "Nach Anmeldung bearbeiten",
   anyoneEditLink: "Alle mit dem Link können bearbeiten",
   signedInEditLinkDescription:
-    "Nach der Anmeldung oder Registrierung werden Besucher zu Mitbearbeitern. Der Widerruf des Links entfernt keine Personen, die bereits beigetreten sind.",
+    "Nach der Anmeldung werden Besucher zu Mitbearbeitern. Der Widerruf des Links entfernt keine Personen, die bereits beigetreten sind.",
   anyoneEditLinkDescription:
     "Alle mit dem Link können Ausgaben und Teilnehmende ohne Anmeldung bearbeiten. Teile ihn nur mit Personen, denen du vertraust. Ein Widerruf wirkt sofort.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

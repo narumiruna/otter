@@ -483,7 +483,11 @@ export function AppShell() {
             completeAuth("/api/auth/register", credentials)
           }
           passkeySupported={supportsPasskeys()}
-          publicRegistrationEnabled={appData?.publicRegistrationEnabled}
+          publicRegistrationEnabled={
+            bootstrap.data?.user === null
+              ? bootstrap.data.publicRegistrationEnabled
+              : null
+          }
           registerError={authError.register}
         />
       </>

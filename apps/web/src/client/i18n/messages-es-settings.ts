@@ -26,7 +26,7 @@ export const esSettings = {
   signedInEditLink: "Editar después de iniciar sesión",
   anyoneEditLink: "Cualquier persona con el enlace puede editar",
   signedInEditLinkDescription:
-    "Después de iniciar sesión o registrarse, los visitantes se convierten en colaboradores. Revocar el enlace no elimina a quienes ya se unieron.",
+    "Después de iniciar sesión, los visitantes se convierten en colaboradores. Revocar el enlace no elimina a quienes ya se unieron.",
   anyoneEditLinkDescription:
     "Cualquier persona con el enlace puede editar gastos y participantes sin iniciar sesión. Compártelo solo con personas de confianza; la revocación tiene efecto inmediato.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

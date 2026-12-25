@@ -23,7 +23,7 @@ export const hiSettings = {
   signedInEditLink: "साइन इन करने के बाद बदलें",
   anyoneEditLink: "लिंक वाला कोई भी व्यक्ति बदल सकता है",
   signedInEditLinkDescription:
-    "साइन इन या पंजीकरण के बाद आगंतुक सहयोगी बन जाते हैं। लिंक रद्द करने से पहले से जुड़े लोग नहीं हटते।",
+    "साइन इन करने के बाद आगंतुक सहयोगी बन जाते हैं। लिंक रद्द करने से पहले से जुड़े लोग नहीं हटते।",
   anyoneEditLinkDescription:
     "लिंक वाला कोई भी व्यक्ति साइन इन किए बिना खर्च और प्रतिभागी बदल सकता है। केवल भरोसेमंद लोगों से साझा करें; लिंक रद्द करना तुरंत लागू होता है।",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

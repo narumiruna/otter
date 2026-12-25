@@ -626,7 +626,7 @@ export const en = {
   signedInEditLink: "Edit after signing in",
   anyoneEditLink: "Anyone with the link can edit",
   signedInEditLinkDescription:
-    "After signing in or registering, visitors become collaborators. Revoking the link does not remove people who already joined.",
+    "After signing in, visitors become collaborators. Revoking the link does not remove people who already joined.",
   anyoneEditLinkDescription:
     "Anyone with the link can edit expenses and participants without signing in. Share it only with people you trust; revocation takes effect immediately.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

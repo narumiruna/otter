@@ -431,7 +431,7 @@ export const sourceMessageKeys = {
   "唯讀（不需登入）": "readOnlyLink",
   登入後編輯: "signedInEditLink",
   持有連結即可編輯: "anyoneEditLink",
-  "使用者登入或註冊後點開連結，會成為此群組的協作者。撤銷連結不會移除已加入的人。":
+  "已登入的使用者開啟連結後，會成為此群組的協作者。撤銷連結不會移除已加入的人。":
     "signedInEditLinkDescription",
   "任何持有連結的人，不需登入就能編輯支出與分帳成員。請只傳給信任的人；撤銷後立即失效。":
     "anyoneEditLinkDescription",

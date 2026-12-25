@@ -40,7 +40,8 @@ type AuthScreenProps = {
   onPasskeyRegister?: (username: string) => Promise<void> | void;
   onRegister: (credentials: RegisterCredentials) => Promise<void> | void;
   passkeySupported?: boolean;
-  publicRegistrationEnabled?: boolean;
+  // A failed refresh after logout leaves the current policy unknown.
+  publicRegistrationEnabled?: boolean | null;
 };
 
 export function AuthScreen({
@@ -249,23 +250,25 @@ export function AuthScreen({
                     </Button>
                   </>
                 ) : null}
-                <p className="text-center text-sm text-muted-foreground">
-                  {publicRegistrationEnabled ? (
-                    <>
-                      {messages.needAnAccount}{" "}
-                      <button
-                        className="auth-switch"
-                        disabled={Boolean(busyAction)}
-                        type="button"
-                        onClick={() => setMode("register")}
-                      >
-                        {messages.createAccount}
-                      </button>
-                    </>
-                  ) : (
-                    <span role="status">{messages.registrationClosed}</span>
-                  )}
-                </p>
+                {publicRegistrationEnabled !== null && (
+                  <p className="text-center text-sm text-muted-foreground">
+                    {publicRegistrationEnabled ? (
+                      <>
+                        {messages.needAnAccount}{" "}
+                        <button
+                          className="auth-switch"
+                          disabled={Boolean(busyAction)}
+                          type="button"
+                          onClick={() => setMode("register")}
+                        >
+                          {messages.createAccount}
+                        </button>
+                      </>
+                    ) : (
+                      <span role="status">{messages.registrationClosed}</span>
+                    )}
+                  </p>
+                )}
               </FieldGroup>
             </form>
           ) : (

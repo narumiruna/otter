@@ -89,7 +89,7 @@ export const viSettings = {
   signedInEditLink: "Chỉnh sửa sau khi đăng nhập",
   anyoneEditLink: "Bất kỳ ai có liên kết đều có thể chỉnh sửa",
   signedInEditLinkDescription:
-    "Sau khi đăng nhập hoặc đăng ký, khách truy cập trở thành cộng tác viên. Thu hồi liên kết không xóa những người đã tham gia.",
+    "Sau khi đăng nhập, khách truy cập trở thành cộng tác viên. Thu hồi liên kết không xóa những người đã tham gia.",
   anyoneEditLinkDescription:
     "Bất kỳ ai có liên kết đều có thể chỉnh sửa chi phí và người tham gia mà không cần đăng nhập. Chỉ chia sẻ với người bạn tin tưởng; việc thu hồi có hiệu lực ngay.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

@@ -26,7 +26,7 @@ export const nlSettings = {
   signedInEditLink: "Bewerken na aanmelden",
   anyoneEditLink: "Iedereen met de link kan bewerken",
   signedInEditLinkDescription:
-    "Na aanmelden of registreren worden bezoekers medewerkers. Het intrekken van de link verwijdert geen personen die al zijn toegetreden.",
+    "Na aanmelding worden bezoekers medewerkers. Het intrekken van de link verwijdert geen personen die al zijn toegetreden.",
   anyoneEditLinkDescription:
     "Iedereen met de link kan uitgaven en deelnemers bewerken zonder zich aan te melden. Deel de link alleen met mensen die je vertrouwt; intrekken werkt direct.",
   revokingSignedInLinkDoesNotRemoveExistingCollaborators:

@@ -126,6 +126,17 @@ async function create(view: ReturnType<typeof settings>, mode = "readonly") {
   );
 }
 
+test("signed-in edit links do not promise new account registration", () => {
+  const view = settings();
+  fireEvent.change(view.getByLabelText("Link permission"), {
+    target: { value: "signed-in-edit" },
+  });
+  const description = /After signing in, visitors become collaborators/;
+  expect(view.getByText(description)).toBeVisible();
+  fireEvent.click(view.getByRole("button", { name: "Create share link" }));
+  expect(within(view.getByRole("dialog")).getByText(description)).toBeVisible();
+});
+
 test("two created links stay visible and independently copyable through metadata updates and navigation", async () => {
   let links: TripShareLink[] = [];
   const modes: string[] = [];

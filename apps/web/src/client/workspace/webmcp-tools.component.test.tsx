@@ -94,7 +94,10 @@ beforeEach(() => {
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const path = new URL(String(input), window.location.origin).pathname;
       if (path === "/api/config")
-        return Response.json({ devLoginCredentials: null });
+        return Response.json({
+          devLoginCredentials: null,
+          publicRegistrationEnabled: !failAfterLogout,
+        });
       if (path === "/api/me") {
         if (failAfterLogout && !signedIn)
           return Response.json(
@@ -296,7 +299,7 @@ test("registers new tools after a confirmed sign-in following logout", async () 
   );
 });
 
-test("keeps tools unregistered after logout when bootstrap fails", async () => {
+test("keeps tools and signup unavailable after logout when bootstrap fails", async () => {
   failAfterLogout = true;
   const user = userEvent.setup();
   const view = renderApp();
@@ -309,6 +312,7 @@ test("keeps tools unregistered after logout when bootstrap fails", async () => {
     view.queryByRole("button", { name: /Alice.*account menu/i }),
   ).toBeNull();
   expect(view.getByRole("button", { name: "Sign in" })).toBeVisible();
+  expect(view.queryByRole("button", { name: "Create account" })).toBeNull();
   expect(registrations).toHaveLength(2);
   expect(registrations.every(({ signal }) => signal.aborted)).toBe(true);
   await expect(registrations[0].tool.execute()).rejects.toThrow(
