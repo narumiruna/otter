@@ -94,6 +94,27 @@ test("shows public identity and pages through users, resetting the page for each
   ]);
 });
 
+test("returns to the last available page when a username no longer matches", async () => {
+  const remaining = { admin: 0, user: 8 };
+  const fetch = vi
+    .fn<typeof window.fetch>()
+    .mockResolvedValueOnce(response([alice, ...members.slice(0, 7)]))
+    .mockResolvedValueOnce(response(members, { admin: 0, user: 9 }))
+    .mockResolvedValueOnce(response([], remaining))
+    .mockResolvedValueOnce(response(members, remaining));
+  const user = openDirectory(fetch);
+  await screen.findByText("@alice");
+  await user.type(screen.getByRole("searchbox"), "bob");
+  await screen.findByRole("button", { name: "User 9" });
+  await user.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByText("1–8 of 8")).toBeVisible();
+  expect(screen.queryByText("No matching users")).toBeNull();
+  expect(fetch).toHaveBeenLastCalledWith(
+    "/api/admin/users?order=asc&search=bob&page=1",
+    expect.anything(),
+  );
+});
+
 test("shows a loading state and can retry a failed request", async () => {
   const fetch = vi
     .fn<typeof window.fetch>()

@@ -86,7 +86,7 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
             onCloseAutoFocus={(event) => {
               const action = pendingAction.current;
               pendingAction.current = null;
-              if (!action) return;
+              if (!action || action === accountPage) return;
               event.preventDefault();
               if (action === "language") setLanguageOpen(true);
               else onOpenAccountPage(action);

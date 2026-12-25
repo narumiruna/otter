@@ -63,6 +63,13 @@ test("the admin directory preserves an expense draft across Back, Forward and ac
   await expect(
     page.getByRole("menuitem", { name: "All users" }),
   ).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "All users" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(trigger).toBeFocused();
+  await expect(table).toBeVisible();
+  await trigger.click();
   await page.getByRole("menuitem", { name: "Account settings" }).click();
   await expect(page).toHaveURL(`${source}&account=settings`);
   await trigger.click();

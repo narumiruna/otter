@@ -87,6 +87,19 @@ export function AdminUsersPage({
 
   const counts = query.data?.counts;
   const totals = counts && { ...counts, all: counts.admin + counts.user };
+  const total = totals?.[role] ?? 0;
+  const pages = Math.ceil(total / adminUsersPageSize);
+  // A username can stop matching between page requests.
+  useEffect(() => {
+    if (
+      query.isSuccess &&
+      !query.isPlaceholderData &&
+      pages > 0 &&
+      page > pages
+    )
+      setPage(pages);
+  }, [page, pages, query.isSuccess, query.isPlaceholderData]);
+
   const labels = {
     all: messages.allRoles,
     admin: messages.adminRole,
@@ -192,7 +205,7 @@ export function AdminUsersPage({
                   {messages.reload}
                 </Button>
               </div>
-            ) : query.isPending ? (
+            ) : query.isPending || (total > 0 && !query.data.users.length) ? (
               <p className="admin-users-notice" role="status">
                 {messages.loading}
               </p>
@@ -216,7 +229,8 @@ export function AdminUsersPage({
                   page={page}
                   onChange={setPage}
                   length={query.data.users.length}
-                  total={totals?.[role] ?? 0}
+                  total={total}
+                  pages={pages}
                   loading={query.isPlaceholderData}
                 />
               </>
@@ -230,12 +244,14 @@ export function AdminUsersPage({
 
 function PageFooter({
   page,
+  pages,
   onChange,
   length,
   total,
   loading,
 }: {
   page: number;
+  pages: number;
   onChange: (page: number) => void;
   length: number;
   total: number;
@@ -243,7 +259,6 @@ function PageFooter({
 }) {
   const { locale, messages } = useI18n();
   const number = new Intl.NumberFormat(locale);
-  const pages = Math.ceil(total / adminUsersPageSize);
   const firstPage = Math.max(1, Math.min(page - 1, pages - 2));
   const offset = (page - 1) * adminUsersPageSize;
   return (
