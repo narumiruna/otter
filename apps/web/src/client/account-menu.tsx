@@ -5,6 +5,7 @@ import {
   ExitIcon,
   GearIcon,
   GlobeIcon,
+  PersonIcon,
 } from "@radix-ui/react-icons";
 import { DropdownMenu } from "@radix-ui/themes";
 import { forwardRef, useRef, useState } from "react";
@@ -20,12 +21,13 @@ import {
 import type { User } from "./client-support.js";
 import { languageOptions } from "./i18n/locales.js";
 import { useI18n } from "./i18n.js";
+import type { AccountPage } from "./url-state.js";
 
 type AccountMenuProps = {
-  accountSettingsActive: boolean;
-  onOpenAccountSettings: () => void;
+  accountPage: AccountPage | null;
+  onOpenAccountPage: (page: AccountPage) => void;
   onSignOut: () => Promise<void> | void;
-  signOutDisabled: boolean;
+  accountActionsDisabled: boolean;
   signingOut: boolean;
   user: User;
 };
@@ -33,17 +35,17 @@ type AccountMenuProps = {
 export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
   function AccountMenu(
     {
-      accountSettingsActive,
-      onOpenAccountSettings,
+      accountPage,
+      onOpenAccountPage,
       onSignOut,
-      signOutDisabled,
+      accountActionsDisabled,
       signingOut,
       user,
     },
     forwardedRef,
   ) {
     const { locale, messages, setLocale } = useI18n();
-    const pendingAction = useRef<"settings" | "language" | null>(null);
+    const pendingAction = useRef<AccountPage | "language" | null>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const selectedLanguage = useRef<HTMLButtonElement>(null);
     const [languageOpen, setLanguageOpen] = useState(false);
@@ -61,7 +63,7 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
                 if (typeof forwardedRef === "function") forwardedRef(node);
                 else if (forwardedRef) forwardedRef.current = node;
               }}
-              aria-current={accountSettingsActive ? "page" : undefined}
+              aria-current={accountPage ? "page" : undefined}
               aria-label={messages.nameSAccountMenu({ name: user.name })}
               className="user-account-button"
               variant="outline"
@@ -86,8 +88,8 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
               pendingAction.current = null;
               if (!action) return;
               event.preventDefault();
-              if (action === "settings") onOpenAccountSettings();
-              else setLanguageOpen(true);
+              if (action === "language") setLanguageOpen(true);
+              else onOpenAccountPage(action);
             }}
           >
             <DropdownMenu.Label className="account-menu-identity">
@@ -101,7 +103,7 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
             </DropdownMenu.Label>
             <DropdownMenu.Separator />
             <DropdownMenu.Item
-              aria-current={accountSettingsActive ? "page" : undefined}
+              aria-current={accountPage === "settings" ? "page" : undefined}
               onSelect={() => {
                 pendingAction.current = "settings";
               }}
@@ -109,6 +111,18 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
               <GearIcon aria-hidden="true" />
               {messages.accountSettings}
             </DropdownMenu.Item>
+            {user.role === "admin" ? (
+              <DropdownMenu.Item
+                aria-current={accountPage === "users" ? "page" : undefined}
+                disabled={accountActionsDisabled}
+                onSelect={() => {
+                  pendingAction.current = "users";
+                }}
+              >
+                <PersonIcon aria-hidden="true" />
+                {messages.allUsers}
+              </DropdownMenu.Item>
+            ) : null}
             <DropdownMenu.Item
               className="account-menu-language"
               aria-haspopup="dialog"
@@ -128,7 +142,7 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
             <DropdownMenu.Separator />
             <DropdownMenu.Item
               color="red"
-              disabled={signOutDisabled}
+              disabled={accountActionsDisabled}
               onSelect={() => void onSignOut()}
             >
               <ExitIcon aria-hidden="true" />

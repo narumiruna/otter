@@ -31,7 +31,7 @@ test("account actions remain visible at 200% text size on a small screen", async
   ).toBe(true);
   await trigger.click();
   const menu = page.getByRole("menu");
-  await expect(menu.getByRole("menuitem")).toHaveCount(3);
+  await expect(menu.getByRole("menuitem")).toHaveCount(4);
   await expect(
     menu.getByRole("menuitem", { name: messages.signOut, exact: true }),
   ).toBeInViewport({ ratio: 1 });
@@ -115,12 +115,13 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(rows[0].bottom).toBeLessThanOrEqual(rows[1].top);
       expect(rows[1].bottom).toBeLessThanOrEqual(rows[2].top);
       const items = menu.getByRole("menuitem");
-      await expect(items).toHaveCount(3);
+      await expect(items).toHaveCount(4);
       await expect(items.nth(0)).toHaveAccessibleName(messages.accountSettings);
-      await expect(items.nth(1)).toHaveAccessibleName(
+      await expect(items.nth(1)).toHaveAccessibleName(messages.allUsers);
+      await expect(items.nth(2)).toHaveAccessibleName(
         `${messages.language} Nederlands`,
       );
-      await expect(items.nth(2)).toHaveAccessibleName(messages.signOut);
+      await expect(items.nth(3)).toHaveAccessibleName(messages.signOut);
       await expect(items.nth(0)).toBeFocused();
       const signOut = menu.getByRole("menuitem", {
         name: messages.signOut,
@@ -148,7 +149,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.keyboard.press("End");
       await expect(signOut).toBeFocused();
       await page.keyboard.press("ArrowUp");
-      await expect(items.nth(1)).toBeFocused();
+      await expect(items.nth(2)).toBeFocused();
       await accessible(page);
       await page.keyboard.press("Enter");
 
@@ -230,6 +231,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(items.nth(0)).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(items.nth(1)).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(items.nth(2)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(dialog).toBeVisible();
       await expect(selected).toBeFocused();
@@ -248,6 +251,8 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(items.nth(0)).toBeFocused();
       await page.keyboard.press("ArrowDown");
       await expect(items.nth(1)).toBeFocused();
+      await page.keyboard.press("ArrowDown");
+      await expect(items.nth(2)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(dialog).toBeVisible();
       await dialog

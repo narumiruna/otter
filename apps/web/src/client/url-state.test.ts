@@ -1,34 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
-  isAccountSettingsLocation,
   isSameWorkspaceLocation,
+  readAccountPage,
   readWorkspaceLocation,
   type WorkspaceLocation,
-  withoutAccountSettingsLocation,
-  writeAccountSettingsLocation,
+  withoutAccountPage,
+  writeAccountPage,
   writeWorkspaceLocation,
 } from "./url-state.js";
 
-test("account settings URL state preserves the workspace location", () => {
-  const source = new URL(
-    "https://otter.test/?trip=trip_1&view=expenses&campaign=friends#details",
-  );
-  const opened = writeAccountSettingsLocation(source, true);
+test.each(["settings", "users"] as const)(
+  "account page %s preserves the workspace location",
+  (page) => {
+    const source = new URL(
+      "https://otter.test/?trip=trip_1&view=expenses&campaign=friends#details",
+    );
+    const opened = writeAccountPage(source, page);
 
-  assert.equal(
-    opened,
-    "/?trip=trip_1&view=expenses&campaign=friends&account=settings#details",
-  );
-  assert.equal(isAccountSettingsLocation(new URL(opened, source)), true);
-  assert.equal(
-    writeAccountSettingsLocation(new URL(opened, source), false),
-    "/?trip=trip_1&view=expenses&campaign=friends#details",
-  );
-});
+    assert.equal(
+      opened,
+      `/?trip=trip_1&view=expenses&campaign=friends&account=${page}#details`,
+    );
+    assert.equal(readAccountPage(new URL(opened, source)), page);
+    assert.equal(
+      writeAccountPage(new URL(opened, source), null),
+      "/?trip=trip_1&view=expenses&campaign=friends#details",
+    );
+  },
+);
 
 test("bootstrap locations ignore account settings state", () => {
-  const result = withoutAccountSettingsLocation(
+  const result = withoutAccountPage(
     new URL(
       "https://otter.test/?trip=trip_1&account=settings&campaign=friends",
     ),
@@ -67,8 +70,8 @@ test("analysis URL state survives account settings and preserves other parameter
     writeWorkspaceLocation(source, location),
     "/?trip=trip_1&view=analysis&campaign=friends#details",
   );
-  const account = new URL(writeAccountSettingsLocation(source, true), source);
-  assert.equal(withoutAccountSettingsLocation(account).href, source.href);
+  const account = new URL(writeAccountPage(source, "settings"), source);
+  assert.equal(withoutAccountPage(account).href, source.href);
 });
 
 test("workspace URL state rejects invalid owned values", () => {
@@ -114,9 +117,9 @@ test("edit expense URL state survives round trips and account settings", () => {
     writeWorkspaceLocation(source, location),
     `${source.pathname}${source.search}${source.hash}`,
   );
-  const account = new URL(writeAccountSettingsLocation(source, true), source);
+  const account = new URL(writeAccountPage(source, "settings"), source);
   assert.deepEqual(readWorkspaceLocation(account), location);
-  assert.equal(withoutAccountSettingsLocation(account).href, source.href);
+  assert.equal(withoutAccountPage(account).href, source.href);
 });
 
 test.each(["", "&expense="])(

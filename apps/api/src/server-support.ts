@@ -120,7 +120,7 @@ const sessionDays = 7;
 const sessionMaxAgeSeconds = sessionDays * 24 * 60 * 60;
 const passwordIterations = 210_000;
 
-export function publicUser(user: User): PublicUser {
+export function publicUser(user: PublicUser): PublicUser {
   return {
     username: user.username,
     role: user.role,
@@ -484,6 +484,17 @@ function requireAuthenticatedUser(
 export function requireUser(db: Queryable): OtterMiddleware {
   return requireAuthenticatedUser(db, userFromRequest);
 }
+
+export const privateBrowserRequest: OtterMiddleware = async (context, next) => {
+  context.header("Cache-Control", "private, no-store");
+  if (
+    context.req.header("authorization") !== undefined ||
+    context.req.header("X-Otter-Share-Token") !== undefined
+  ) {
+    return sendError(context, 401, "請先登入");
+  }
+  await next();
+};
 
 export function requireSessionUser(db: Queryable): OtterMiddleware {
   return requireAuthenticatedUser(db, userFromSessionRequest);

@@ -1,0 +1,211 @@
+.admin-users {
+  display: grid;
+  width: min(65rem, 100% - 2 * var(--app-chrome-gutter));
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.admin-users-title,
+.admin-users-footer,
+.admin-users-name,
+.admin-users-heading,
+.admin-users-title span,
+.admin-users-admin,
+.admin-users-footer nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.admin-users-title,
+.admin-users-footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.admin-users-title h2 {
+  scroll-margin-top: 9rem;
+  color: var(--foreground);
+}
+.admin-users-tools {
+  display: grid;
+  grid-template-columns: minmax(15rem, 1fr) auto auto;
+  align-items: center;
+  gap: 0.75rem;
+}
+.admin-users-tools .otter-input {
+  max-width: 27rem;
+}
+.admin-users-tools input::-webkit-search-cancel-button {
+  display: none;
+}
+.admin-users-roles {
+  display: flex;
+  min-width: 0;
+  border-radius: var(--control-radius);
+  background: var(--muted);
+  padding: 0.15rem;
+}
+.admin-users-roles .otter-button,
+.admin-users-order.otter-button {
+  min-width: 0;
+  height: auto;
+  padding: 0.5rem 0.8rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.admin-users-roles .otter-button {
+  flex: auto;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+  margin: 0;
+  min-height: 2.5rem;
+  color: var(--muted-foreground);
+}
+.admin-users-roles .otter-button[aria-pressed="true"] {
+  background: var(--card);
+  box-shadow: var(--shadow-2);
+  color: var(--accent-12);
+}
+.admin-users-results.surface {
+  overflow: hidden;
+  padding: 0;
+}
+.admin-users-notice {
+  display: grid;
+  min-height: 12rem;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+}
+.admin-users-table table {
+  table-layout: fixed;
+  vertical-align: middle;
+}
+.admin-users-table .rt-TableCell {
+  padding: 0.75rem 1.25rem;
+}
+.admin-users-table thead th {
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.admin-users-table th:first-child,
+.admin-users-table th:nth-child(2) {
+  width: 29%;
+}
+.admin-users-table .rt-TableCell:last-child {
+  text-align: right;
+}
+.admin-users-name {
+  gap: 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.admin-users-name small,
+.admin-users-table td:nth-child(2),
+.admin-users-table time {
+  color: var(--muted-foreground);
+  font-weight: 450;
+}
+.admin-users-name .user-avatar {
+  width: 2rem;
+  height: 2rem;
+}
+.admin-users-table tr:not(:has(.admin-users-admin)) .user-avatar {
+  border: none;
+  background: var(--muted);
+  color: var(--foreground);
+}
+.admin-users-admin {
+  color: var(--accent-11);
+  font-weight: 600;
+}
+.admin-users-footer {
+  padding: 0.625rem 1.25rem;
+  min-height: 4rem;
+}
+.admin-users-footer nav {
+  gap: 0;
+  flex-wrap: wrap;
+}
+.admin-users-footer .otter-button {
+  min-width: 2.75rem;
+  margin: 0;
+}
+@media (max-width: 56rem) {
+  .admin-users-tools {
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
+  }
+  .admin-users-tools .otter-input {
+    max-width: none;
+  }
+  .admin-users-roles {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 43rem) {
+  .admin-users-tools {
+    gap: 0.5rem;
+  }
+  .admin-users-tools .otter-button {
+    padding-inline: 0.45rem;
+    font-size: 0.8125rem;
+  }
+  .admin-users-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .admin-users-table table,
+  .admin-users-table tbody {
+    display: block;
+    height: auto;
+  }
+  .admin-users-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(49%);
+    align-items: center;
+    gap: 0.125rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    padding: 0.8rem;
+  }
+  .admin-users-table tbody .rt-TableCell {
+    width: auto;
+    height: auto;
+    padding: 0;
+    box-shadow: none;
+  }
+  .admin-users-table tbody td {
+    font-size: 0.8125rem;
+  }
+  .admin-users-admin {
+    gap: 0.25rem;
+  }
+  .admin-users-table td:nth-child(3) {
+    grid-area: 1 / 2;
+    justify-self: end;
+    text-align: right;
+  }
+  .admin-users-table tbody td:nth-child(2) {
+    padding-left: 2.5rem;
+  }
+  .admin-users-name {
+    position: relative;
+    padding-left: 2.5rem;
+  }
+  .admin-users-name .user-avatar {
+    position: absolute;
+    top: 0.35rem;
+    left: 0;
+  }
+  .admin-users-footer {
+    justify-content: center;
+    padding: 0.75rem;
+  }
+}

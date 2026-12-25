@@ -184,7 +184,10 @@ for (const { locale, label } of addedLanguages) {
         name: messages.nameSAccountMenu({ name: "Alex" }),
         exact: true,
       });
-      await expect(menu.getByRole("menuitem")).toHaveCount(3);
+      await expect(menu.getByRole("menuitem")).toHaveCount(4);
+      await expect(
+        menu.getByRole("menuitem", { name: messages.allUsers, exact: true }),
+      ).toBeVisible();
       const languageEntry = menu.getByRole("menuitem", {
         name: `${messages.language} ${label}`,
         exact: true,

@@ -1,25 +1,19 @@
-const accountSettingsParameter = "account";
-const accountSettingsValue = "settings";
+export type AccountPage = "settings" | "users";
 
-export function isAccountSettingsLocation(url: URL): boolean {
-  return (
-    url.searchParams.get(accountSettingsParameter) === accountSettingsValue
-  );
+export function readAccountPage(url: URL): AccountPage | null {
+  const page = url.searchParams.get("account");
+  return page === "settings" || page === "users" ? page : null;
 }
 
-export function writeAccountSettingsLocation(url: URL, open: boolean): string {
+export function writeAccountPage(url: URL, page: AccountPage | null): string {
   const next = new URL(url);
-  if (open) {
-    next.searchParams.set(accountSettingsParameter, accountSettingsValue);
-  } else {
-    next.searchParams.delete(accountSettingsParameter);
-  }
+  setOrDelete(next.searchParams, "account", page);
   return `${next.pathname}${next.search}${next.hash}`;
 }
 
-export function withoutAccountSettingsLocation(url: URL): URL {
+export function withoutAccountPage(url: URL): URL {
   const next = new URL(url);
-  next.searchParams.delete(accountSettingsParameter);
+  next.searchParams.delete("account");
   return next;
 }
 
