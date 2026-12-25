@@ -14,7 +14,10 @@ async function waitForServer() {
       signal: AbortSignal.timeout(2000),
     }).catch(() => undefined);
     if (config?.ok) {
-      assert.deepEqual(await config.json(), { devLoginCredentials: null });
+      assert.deepEqual(await config.json(), {
+        devLoginCredentials: null,
+        publicRegistrationEnabled: true,
+      });
       const page = await fetch(origin);
       assert.equal(page.status, 200);
       assert.match(await page.text(), /<div id="app">/);

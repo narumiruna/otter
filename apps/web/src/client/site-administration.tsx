@@ -126,12 +126,12 @@ function SiteSettingsPanel({
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  useEffect(() => {
+    if (offline && !saving) setConfirm(false);
+  }, [offline, saving]);
+
   async function save(publicRegistrationEnabled: boolean) {
-    if (saving) return;
-    if (offline)
-      throw new Error(
-        messages.youAreOfflineLoadedDataIsAvailableButEditingRequiresAConnection,
-      );
+    if (saving || offline) return;
     onMutationChange(true);
     setResult(null);
     try {
@@ -243,7 +243,9 @@ function SiteSettingsPanel({
         onOpenChange={setConfirm}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          (toggle.current ?? heading.current)?.focus();
+          if (toggle.current && !toggle.current.disabled)
+            toggle.current.focus();
+          else heading.current?.focus();
         }}
       />
     </section>

@@ -37,7 +37,17 @@ test("closing registration requires confirmation; reopening restores signup", as
   await expect(toggle).toBeFocused();
   await expect(toggle).toBeChecked();
   expect(writes).toEqual([]);
+
   await toggle.click();
+  await expect(dialog).toBeVisible();
+  await page.context().setOffline(true);
+  await expect(dialog).toHaveCount(0);
+  await expect(toggle).toBeDisabled();
+  await page.context().setOffline(false);
+  await expect(toggle).toBeEnabled();
+  expect(writes).toEqual([]);
+  await toggle.click();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close registration" }).click();
   await expect(toggle).not.toBeChecked();
   await expect(toggle).toBeFocused();
