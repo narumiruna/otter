@@ -1,5 +1,16 @@
 # @narumitw/otter-api
 
+## 0.5.0
+
+### Minor Changes
+
+- [#169](https://github.com/narumiruna/otter/pull/169) [`0d834b5`](https://github.com/narumiruna/otter/commit/0d834b5401ea7670b89062f81354caace2785e9e) Thanks [@narumiruna](https://github.com/narumiruna)! - Support a standalone SQLite file or Cloudflare Workers with Durable Objects and private R2 receipts. Keep PostgreSQL as the default self-hosted database.
+
+### Patch Changes
+
+- Updated dependencies [[`0d834b5`](https://github.com/narumiruna/otter/commit/0d834b5401ea7670b89062f81354caace2785e9e)]:
+  - @narumitw/otter-visa-exchange-rates@0.2.2
+
 ## 0.4.2
 
 ### Patch Changes
