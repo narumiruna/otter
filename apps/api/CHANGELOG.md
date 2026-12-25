@@ -1,5 +1,20 @@
 # @narumitw/otter-api
 
+## 0.6.0
+
+### Minor Changes
+
+- [#174](https://github.com/narumiruna/otter/pull/174) [`c53c334`](https://github.com/narumiruna/otter/commit/c53c33490608d785c843086116e12862f20a594b) Thanks [@narumiruna](https://github.com/narumiruna)! - Add a site administration area where administrators can close or reopen public registration and view all registered users.
+
+- [#171](https://github.com/narumiruna/otter/pull/171) [`c73cabb`](https://github.com/narumiruna/otter/commit/c73cabb6a9ed48421397139371d06043a1f14014) Thanks [@narumiruna](https://github.com/narumiruna)! - Assign the admin role to the first account and the user role to later accounts. Show each user their role in the account menu.
+
+- [#173](https://github.com/narumiruna/otter/pull/173) [`334a5cd`](https://github.com/narumiruna/otter/commit/334a5cdff5eb101301f73994e5a7f4ef1d3f5c7b) Thanks [@narumiruna](https://github.com/narumiruna)! - Let administrators search, filter, and page through registered users in a read-only directory.
+
+### Patch Changes
+
+- Updated dependencies [[`c53c334`](https://github.com/narumiruna/otter/commit/c53c33490608d785c843086116e12862f20a594b), [`c73cabb`](https://github.com/narumiruna/otter/commit/c73cabb6a9ed48421397139371d06043a1f14014), [`334a5cd`](https://github.com/narumiruna/otter/commit/334a5cdff5eb101301f73994e5a7f4ef1d3f5c7b)]:
+  - @narumitw/otter-contracts@0.5.0
+
 ## 0.5.0
 
 ### Minor Changes
