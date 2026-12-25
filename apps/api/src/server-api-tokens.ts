@@ -1,13 +1,11 @@
 import crypto from "node:crypto";
+import type { User as PublicUser } from "@narumitw/otter-contracts";
 import { type Queryable, sqlNow } from "./database.js";
 import type { User } from "./server-support.js";
 
 export const apiTokenLifetimeSeconds = 90 * 24 * 60 * 60;
 
-type UserRow = {
-  id: string;
-  name: string;
-  username: string;
+type UserRow = PublicUser & {
   created_at: Date | string;
 };
 
@@ -36,7 +34,7 @@ export async function userFromApiToken(
     return undefined;
   }
   const result = await db.query<UserRow>(
-    `SELECT users.id, users.name, users.username, users.created_at
+    `SELECT users.id, users.name, users.username, users.role, users.created_at
      FROM api_tokens
      JOIN users ON users.id = api_tokens.user_id
      WHERE api_tokens.token_hash = $1
@@ -55,6 +53,7 @@ export async function userFromApiToken(
         name: row.name,
         passwordHash: "",
         username: row.username,
+        role: row.role,
       }
     : undefined;
 }

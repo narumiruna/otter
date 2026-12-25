@@ -22,7 +22,7 @@ const screens = [
         offline
         onClose={() => undefined}
         onUpdate={async () => undefined}
-        user={{ id: "user", name: "Alice", username: "alice" }}
+        user={{ id: "user", name: "Alice", username: "alice", role: "user" }}
       />
     ),
   },

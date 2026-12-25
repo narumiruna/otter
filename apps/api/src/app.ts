@@ -59,11 +59,9 @@ import {
   publicUser,
   requestBody,
   requireSessionUser,
-  type Session,
   sendError,
   setSessionCookie,
   stringField,
-  type User,
   userFromRequest,
   verifyPassword,
 } from "./server-support.js";
@@ -235,17 +233,16 @@ export function createApi(
         return sendError(context, 409, "這個 Username 已經註冊");
       }
 
-      const user: User = {
-        createdAt: nowIso(),
+      const user = {
         username: normalizedUsername,
         id: makeId("user"),
         name: legacyName || normalizedUsername,
         passwordHash: await hashPassword(password),
       };
 
-      let session: Session | undefined;
+      let registration: Awaited<ReturnType<typeof registerUser>>;
       try {
-        session = await registerUser(pool, user, signupChallengeId);
+        registration = await registerUser(pool, user, signupChallengeId);
       } catch (error) {
         if (isUniqueViolation(error)) {
           return sendError(context, 409, "這個 Username 已經註冊");
@@ -253,9 +250,10 @@ export function createApi(
         throw error;
       }
 
-      if (!session) return sendError(context, 409, "這個 Username 正在註冊中");
-      setSessionCookie(context, session.id);
-      return context.json({ user: publicUser(user) }, 201);
+      if (!registration)
+        return sendError(context, 409, "這個 Username 正在註冊中");
+      setSessionCookie(context, registration.session.id);
+      return context.json({ user: registration.user }, 201);
     });
 
     app.post("/api/auth/login", parseRequestBody, async (context) => {

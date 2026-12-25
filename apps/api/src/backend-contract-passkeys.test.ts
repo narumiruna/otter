@@ -7,7 +7,7 @@ import {
 } from "node:crypto";
 import { cose, isoCBOR } from "@simplewebauthn/server/helpers";
 import { expect, test } from "vitest";
-import { http, sessionCookie } from "./backend-contract-helpers.js";
+import { http, register, sessionCookie } from "./backend-contract-helpers.js";
 import { backend } from "./backend-fixture.js";
 import { api } from "./server-test-utils.js";
 
@@ -87,6 +87,23 @@ function authenticator() {
   return { id, registration, authentication };
 }
 
+test("reserving a passkey username does not reserve the admin role", async () => {
+  const { baseUrl } = await backend();
+  const guest = http(baseUrl);
+  const path = "/api/auth/passkey/register";
+  const options = await guest.json<Ceremony>(`${path}/options`, {
+    method: "POST",
+    body: { username: "pending" },
+  });
+  expect((await register(baseUrl, "first")).user.role).toBe("admin");
+  const signup = await guest.json(`${path}/verify`, {
+    method: "POST",
+    body: authenticator().registration(options),
+    status: 201,
+  });
+  expect(signup).toMatchObject({ user: { username: "pending", role: "user" } });
+});
+
 test("passkey signup and login consume each challenge once and keep the last login method", async () => {
   const { baseUrl } = await backend();
   const guest = http(baseUrl);
@@ -107,7 +124,9 @@ test("passkey signup and login consume each challenge once and keep the last log
     body: JSON.stringify(registration),
   });
   expect(signup.response.status).toBe(201);
-  expect(signup.data).toMatchObject({ user: { username: "passkey_user" } });
+  expect(signup.data).toMatchObject({
+    user: { username: "passkey_user", role: "admin" },
+  });
   await guest.json(`${path}/register/verify`, {
     method: "POST",
     body: registration,

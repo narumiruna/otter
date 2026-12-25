@@ -27,10 +27,11 @@ function schemaState(
   storage: DurableObjectStorage,
   role: "registry" | "ledger",
 ) {
+  const user = storage.sql.exec("SELECT * FROM users WHERE id = 'old'").one();
   return Response.json({
     version: storage.kv.get(`schema:${role}`),
-    user: storage.sql.exec("SELECT username FROM users WHERE id = 'old'").one()
-      .username,
+    user: user.username,
+    userRole: user.role,
     objects: storage.sql
       .exec(`SELECT name FROM sqlite_schema WHERE name IN
       ('indexed_trips', 'expense_snapshots', 'trip_outbox', 'receipt_objects') ORDER BY name`)

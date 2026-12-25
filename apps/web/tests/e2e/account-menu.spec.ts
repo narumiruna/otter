@@ -100,6 +100,20 @@ for (const colorScheme of ["light", "dark"] as const) {
         name: messages.nameSAccountMenu({ name: "Alex" }),
         exact: true,
       });
+      await expect(
+        menu.getByText(messages.adminRole, { exact: true }),
+      ).toBeVisible();
+      const rows = await menu
+        .locator(".account-menu-identity > *")
+        .evaluateAll((elements) =>
+          elements.map((element) => {
+            const { top, bottom } = element.getBoundingClientRect();
+            return { top, bottom };
+          }),
+        );
+      expect(rows).toHaveLength(3);
+      expect(rows[0].bottom).toBeLessThanOrEqual(rows[1].top);
+      expect(rows[1].bottom).toBeLessThanOrEqual(rows[2].top);
       const items = menu.getByRole("menuitem");
       await expect(items).toHaveCount(3);
       await expect(items.nth(0)).toHaveAccessibleName(messages.accountSettings);

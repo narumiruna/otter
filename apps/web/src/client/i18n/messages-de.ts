@@ -35,6 +35,8 @@ export const de = {
   personLabel: "Person",
   preferencesLabel: "Vorgaben",
   profileLabel: "Profil",
+  adminRole: "Administrator",
+  userRole: "Benutzer",
   securityLabel: "Sicherheit",
   backToGroups: "Zurück zu den Gruppen",
   backToExpenseList: "Zurück zur Ausgabenliste",

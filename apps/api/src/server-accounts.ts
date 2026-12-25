@@ -1,4 +1,10 @@
-import { type Database, sqlNow, withTransaction } from "./database.js";
+import type { User as PublicUser, UserRole } from "@narumitw/otter-contracts";
+import {
+  type Database,
+  type Queryable,
+  sqlNow,
+  withTransaction,
+} from "./database.js";
 import { createSession, type User } from "./server-support.js";
 import {
   isUsernameReserved,
@@ -21,9 +27,37 @@ export function renameUser(
   });
 }
 
+// Call inside the account creation transaction. SQLite already serializes writers.
+export async function roleForNewAccount(db: Queryable): Promise<UserRole> {
+  if (db.dialect !== "sqlite") {
+    await db.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended('otter:first-account', 0))",
+    );
+  }
+  const existing = await db.query(
+    `SELECT 1 FROM users
+     WHERE NOT EXISTS (SELECT 1 FROM trip_share_links WHERE guest_user_id = users.id)
+     LIMIT 1`,
+  );
+  return existing.rows.length ? "user" : "admin";
+}
+
+type NewAccount = Pick<User, "id" | "name" | "username" | "passwordHash">;
+
+export async function insertAccount(db: Queryable, account: NewAccount) {
+  const role = await roleForNewAccount(db);
+  const result = await db.query<PublicUser>(
+    `INSERT INTO users (id, name, username, password_hash, role)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, name, username, role`,
+    [account.id, account.name, account.username, account.passwordHash, role],
+  );
+  return result.rows[0];
+}
+
 export function registerUser(
   pool: Database,
-  user: User,
+  user: NewAccount,
   signupChallengeId?: string,
 ) {
   const normalizedUsername = user.username;
@@ -38,12 +72,8 @@ export function registerUser(
       );
       if (released.rowCount === 0) return undefined;
     }
-    await client.query(
-      `INSERT INTO users (id, name, username, password_hash, created_at)
-             VALUES ($1, $2, $3, $4, $5)`,
-      [user.id, user.name, user.username, user.passwordHash, user.createdAt],
-    );
-    return createSession(client, user.id);
+    const account = await insertAccount(client, user);
+    return { user: account, session: await createSession(client, account.id) };
   });
 }
 

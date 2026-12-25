@@ -52,6 +52,7 @@ test(
       appOptions: { devLoginCredentials: credentials },
       prepare: async (pool) => {
         const userId = await ensureDevelopmentAdmin(pool, credentials);
+        assert.equal(await ensureDevelopmentAdmin(pool, credentials), userId);
         await ensureDevelopmentFixtures(pool, userId);
         const before = (
           await pool.query("SELECT * FROM expense_revisions ORDER BY id")
@@ -92,6 +93,7 @@ test(
     });
     assert.equal(login.response.status, 200);
     assert.equal(login.data.user?.name, "Admin");
+    assert.equal(login.data.user?.role, "admin");
     const cookie = login.response.headers.get("set-cookie")?.split(";")[0];
     assert.ok(cookie);
 

@@ -6,17 +6,13 @@ import {
   type Queryable,
   withTransaction,
 } from "./database.js";
+import { roleForNewAccount } from "./server-accounts.js";
 import {
   captureExpenses,
   recordExpenseChanges,
 } from "./server-expense-history.js";
 import { expenseExchangeRate } from "./server-expense-rates.js";
-import {
-  hashPassword,
-  makeId,
-  normalizeUsername,
-  nowIso,
-} from "./server-support.js";
+import { hashPassword, makeId, normalizeUsername } from "./server-support.js";
 
 export type DevelopmentAdminCredentials = {
   username: string;
@@ -589,21 +585,25 @@ export async function ensureDevelopmentAdmin(
   pool: Database,
   credentials: DevelopmentAdminCredentials,
 ): Promise<string> {
-  const result = await pool.query<{ id: string }>(
-    `INSERT INTO users (id, name, username, password_hash, created_at)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (username) DO UPDATE
-     SET name = EXCLUDED.name,
-         password_hash = EXCLUDED.password_hash
-     RETURNING id`,
-    [
-      makeId("user"),
-      credentials.name,
-      normalizeUsername(credentials.username),
-      await hashPassword(credentials.password),
-      nowIso(),
-    ],
-  );
+  const passwordHash = await hashPassword(credentials.password);
+  const result = await withTransaction(pool, async (client) => {
+    const role = await roleForNewAccount(client);
+    return client.query<{ id: string }>(
+      `INSERT INTO users (id, name, username, password_hash, role)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (username) DO UPDATE
+       SET name = EXCLUDED.name,
+           password_hash = EXCLUDED.password_hash
+       RETURNING id`,
+      [
+        makeId("user"),
+        credentials.name,
+        normalizeUsername(credentials.username),
+        passwordHash,
+        role,
+      ],
+    );
+  });
   const userId = result.rows[0]?.id;
   if (!userId) {
     throw new Error("Failed to create development admin");

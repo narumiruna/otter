@@ -9,6 +9,7 @@ import {
   type Queryable,
   sqlNow,
 } from "./database.js";
+import { insertAccount } from "./server-accounts.js";
 import {
   createSession,
   findUserByUsername,
@@ -205,22 +206,15 @@ export async function finishPasskeySignup(
     if (!consumed.rowCount) return { status: "expired" as const };
     const info = pool.dialect === "sqlite" ? registration : await verify();
     if (!info) return { status: "invalid" as const };
-    await client.query(
-      `INSERT INTO users (id, name, username, password_hash)
-       VALUES ($1, $2, $2, NULL)`,
-      [pending.user_id, pending.username],
-    );
-    await insertPasskey(client, pending.user_id, info);
-    const session = await createSession(client, pending.user_id);
-    return {
-      status: "success" as const,
-      session,
-      user: {
-        id: pending.user_id,
-        name: pending.username,
-        username: pending.username,
-      },
-    };
+    const user = await insertAccount(client, {
+      id: pending.user_id,
+      name: pending.username,
+      username: pending.username,
+      passwordHash: null,
+    });
+    await insertPasskey(client, user.id, info);
+    const session = await createSession(client, user.id);
+    return { status: "success" as const, session, user };
   });
 }
 

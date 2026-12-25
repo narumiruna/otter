@@ -191,6 +191,8 @@ export const th = {
   personLabel: "บุคคล",
   preferencesLabel: "การกำหนดค่า",
   profileLabel: "โปรไฟล์",
+  adminRole: "ผู้ดูแลระบบ",
+  userRole: "ผู้ใช้",
   securityLabel: "ความปลอดภัย",
   backToGroups: "กลับไปยังกลุ่ม",
   backToExpenseList: "กลับไปยังรายการค่าใช้จ่าย",

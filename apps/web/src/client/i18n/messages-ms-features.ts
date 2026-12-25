@@ -186,6 +186,8 @@ export const msFeatures = {
   personLabel: "Orang",
   preferencesLabel: "Keutamaan",
   profileLabel: "Profil",
+  adminRole: "Pentadbir",
+  userRole: "Pengguna",
   securityLabel: "Keselamatan",
   backToGroups: "Kembali ke kumpulan",
   createdLabel: "Dicipta",

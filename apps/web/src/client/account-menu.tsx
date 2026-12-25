@@ -95,6 +95,9 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
               {user.username !== user.name ? (
                 <small>@{user.username}</small>
               ) : null}
+              <small>
+                {user.role === "admin" ? messages.adminRole : messages.userRole}
+              </small>
             </DropdownMenu.Label>
             <DropdownMenu.Separator />
             <DropdownMenu.Item

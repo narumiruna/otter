@@ -131,6 +131,8 @@ export const tr = {
   personLabel: "Kişi",
   preferencesLabel: "Tercihler",
   profileLabel: "Profil",
+  adminRole: "Yönetici",
+  userRole: "Kullanıcı",
   securityLabel: "Güvenlik",
   backToGroups: "Gruplara dön",
   backToExpenseList: "Gider listesine dön",

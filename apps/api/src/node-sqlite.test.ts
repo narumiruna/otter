@@ -35,7 +35,7 @@ function connect(path?: string): DatabaseSync {
 
 function ledger(path?: string) {
   const db = connect(path);
-  expect(migrateSqlite(db)).toBe(2);
+  expect(migrateSqlite(db)).toBe(3);
   db.exec(`
     INSERT INTO users (id, name, username) VALUES ('u','User','owner'), ('v','Other','other');
     INSERT INTO trips (id, owner_id, name, base_currency) VALUES ('t','u','Trip','TWD'), ('s','v','Trip','USD');
@@ -94,7 +94,7 @@ test("migration command creates a private database and reuses it without logging
     expect(result.stdout).not.toContain(path);
     return result.stdout;
   }
-  expect(migrate()).toMatch(/created database file.*\nApplied 2 migration/);
+  expect(migrate()).toMatch(/created database file.*\nApplied 3 migration/);
   expect(statSync(path).mode & 0o077).toBe(0);
   expect(migrate()).toMatch(
     /opened existing database file.*\nNo pending migrations/,
@@ -105,7 +105,16 @@ test("a failed v1 upgrade rolls back the view and version, then succeeds after r
   const path = databasePath();
   const fixture = ledger(path);
   const before = snapshot(fixture);
-  fixture.exec(`DROP VIEW expense_snapshots; PRAGMA user_version = 1;
+  fixture.exec(`
+    DROP INDEX users_single_admin_idx;
+    ALTER TABLE users DROP COLUMN role;
+    UPDATE users SET created_at = '2026-01-01T00:00:00.000Z';
+    INSERT INTO users (id, name, username, created_at)
+      VALUES ('guest','Link editor','guest','2025-01-01T00:00:00.000Z');
+    INSERT INTO trip_share_links (id, trip_id, token_hash, mode, guest_user_id)
+      VALUES ('link','t','hash','anyone-edit','guest');
+    DROP VIEW expense_snapshots;
+    PRAGMA user_version = 1;
     PRAGMA foreign_keys = OFF;
     INSERT INTO sessions VALUES ('stale', 'missing', '2030-01-01T00:00:00.000Z');`);
   fixture.close();
@@ -119,7 +128,18 @@ test("a failed v1 upgrade rolls back the view and version, then succeeds after r
       .get(),
   ).toBeUndefined();
   db.exec("DELETE FROM sessions WHERE id = 'stale'");
-  expect(migrateSqlite(db)).toBe(1);
+  expect(migrateSqlite(db)).toBe(2);
+  expect(db.prepare("SELECT id, role FROM users ORDER BY id").all()).toEqual([
+    { id: "guest", role: "user" },
+    { id: "u", role: "admin" },
+    { id: "v", role: "user" },
+  ]);
+  expect(() =>
+    db.exec("UPDATE users SET role = 'admin' WHERE id = 'v'"),
+  ).toThrow(/UNIQUE/);
+  expect(() =>
+    db.exec("UPDATE users SET role = 'owner' WHERE id = 'v'"),
+  ).toThrow(/CHECK/);
   expect(snapshot(db)).toEqual(before);
   expect(migrateSqlite(db)).toBe(0);
   db.exec("PRAGMA user_version = 9001");

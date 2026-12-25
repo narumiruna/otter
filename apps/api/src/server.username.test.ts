@@ -72,6 +72,7 @@ test(
       id: expect.any(String),
       name: "alice_123-test",
       username: "alice_123-test",
+      role: "admin",
     });
     const duplicate = await api(baseUrl, "/api/auth/register", {
       method: "POST",
@@ -183,6 +184,7 @@ test(
       id: alice.data.user?.id,
       name: "Alice",
       username: "new_alice",
+      role: "admin",
     });
 
     const me = await api<UserResponse>(baseUrl, "/api/me", {
@@ -208,17 +210,17 @@ test(
 );
 
 test(
-  "username migration preserves legacy accounts, sessions, and memberships",
+  "username and role migrations preserve legacy accounts, sessions, and memberships",
   postgresTestOptions,
   async () => {
     let cookie = "";
     const { baseUrl } = await withTestApp({
       prepare: async (pool) => {
-        // Recreate the pre-011 column and constraint in this isolated test schema.
         await pool.query(`
+        ALTER TABLE users DROP COLUMN role;
         ALTER TABLE users RENAME COLUMN username TO email;
         ALTER TABLE users RENAME CONSTRAINT users_username_key TO users_email_key;
-        DELETE FROM schema_migrations WHERE version = '011_username_auth';
+        DELETE FROM schema_migrations WHERE version IN ('011_username_auth', '030_user_roles');
       `);
         await pool.query(
           "INSERT INTO users (id, name, email, password_hash, created_at) VALUES ($1, $2, $3, $4, now())",
@@ -236,10 +238,22 @@ test(
         VALUES ('legacy-trip', 'legacy-user', 'Legacy trip', 'TWD', now());
         INSERT INTO trip_members (id, trip_id, user_id, role, created_at)
         VALUES ('legacy-member', 'legacy-trip', 'legacy-user', 'owner', now());
+        INSERT INTO users (id, name, email, created_at) VALUES
+          ('guest', 'Link editor', 'guest', now() - interval '1 day'),
+          ('later', 'Later', 'later', now() + interval '1 day');
+        INSERT INTO trip_share_links (id, trip_id, token_hash, mode, guest_user_id)
+        VALUES ('link', 'legacy-trip', 'hash', 'anyone-edit', 'guest');
       `);
         expect(
           await runMigrations(pool, { logger: { log: () => undefined } }),
-        ).toBe(1);
+        ).toBe(2);
+        expect(
+          (await pool.query("SELECT id, role FROM users ORDER BY id")).rows,
+        ).toEqual([
+          { id: "guest", role: "user" },
+          { id: "later", role: "user" },
+          { id: "legacy-user", role: "admin" },
+        ]);
         expect(
           await runMigrations(pool, { logger: { log: () => undefined } }),
         ).toBe(0);
@@ -264,6 +278,7 @@ test(
       id: "legacy-user",
       name: "Legacy",
       username: "legacy@example.com",
+      role: "admin",
     });
     const login = await api<UserResponse>(baseUrl, "/api/auth/login", {
       method: "POST",

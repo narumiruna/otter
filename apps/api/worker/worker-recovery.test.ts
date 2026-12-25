@@ -163,8 +163,9 @@ describe("worker integration: recovery", () => {
     expect(await trip("interrupt")).toEqual(legacy);
     await restart();
     expect(await registry("schema")).toEqual({
-      version: 2,
+      version: 3,
       user: "alice",
+      userRole: "admin",
       objects: ["indexed_trips"],
     });
     expect(await trip("schema")).toEqual({

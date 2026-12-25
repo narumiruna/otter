@@ -189,6 +189,13 @@ Do not prune operation rows while offline clients might retry: they live until t
 3. Upgrade API/Web and CLI clients; verify new foreign-currency expenses contain `exchangeRate`, versions and v2 JSON exports preserve it, and old expenses show `legacy`. Old writers can still insert NULL (readers show an estimated legacy quote), but stop mixed-version writes to avoid silently recording unpriced expenses. Settlement payments remain floating. Changing the base currency uses current rates to bridge old snapshots without mutating their original base currency.
 4. To roll back the feature, stop writes and restore the prior reader/writer pair temporarily; **do not drop** the new column or rewrite its data. Older writers accept the additive schema but cannot maintain new snapshots. Before allowing writes again, approve a forward migration/compatibility plan. Restore a full PostgreSQL backup only after explicitly accepting loss of subsequent writes, or reconcile them first.
 
+## 帳號角色
+
+- 新站台：先限制外部存取，建立並確認第一個帳號為管理員後，再開放註冊。系統依帳號建立順序分配角色，不依 Username 判斷。
+- 既有站台：PostgreSQL 的 `030_user_roles.sql`、SQLite 與 Worker `AccountRegistry` 的 `003_user_roles.sql` 會新增 `users.role`。
+  - 排除分享連結的訪客後，依 `created_at`、`id` 升冪選出第一個帳號，設為 `admin`。其他帳號與訪客均為 `user`。
+  - 升級期間暫停註冊，避免舊版 API 在遷移後建立帳號。既有 session 和群組權限不變。
+
 ## Password auth rate limiting
 
 Node 的密碼註冊與登入使用 60 秒的 in-memory fixed window。每個 client 的註冊上限為 5 次、登入上限為 10 次；單一 process 的全域上限分別為 30 次與 120 次。超限時 API 回傳 `429` 與 `Retry-After`。格式錯誤的要求也會計數，避免繞過限制後消耗驗證資源。
@@ -233,7 +240,7 @@ Passkey 會驗證 WebAuthn relying party 與瀏覽器 origin。Relying party ID 
 
 使用 PostgreSQL client 的 `pg_dump --format=custom` 備份完整 DB，檔案置於 repository 外、限制存取並加密保存。回復演練只可使用新建的隔離 DB；先由操作者核對 host 與 database name，絕不可把下列 recovery URL 指向 production 或現有使用者資料。
 
-以下範例適用於 PostgreSQL 17、預設 `public` schema 及 migrations 027–029。只還原可信來源的備份。使用空白隔離 DB，在驗證完成前不要開放其他使用者連線。`pg_restore` 清空搜尋路徑後，migration 027 的 `valid_exchange_rate_bridge` 會找不到 `valid_saved_exchange_rate`。先還原結構，再只為還原庫的該函式暫設搜尋路徑。還原結束即重設，原始服務不需變更。
+以下範例適用於 PostgreSQL 17、預設 `public` schema 及 migrations 027–030。只還原可信來源的備份。使用空白隔離 DB，在驗證完成前不要開放其他使用者連線。`pg_restore` 清空搜尋路徑後，migration 027 的 `valid_exchange_rate_bridge` 會找不到 `valid_saved_exchange_rate`。先還原結構，再只為還原庫的該函式暫設搜尋路徑。還原結束即重設，原始服務不需變更。
 
 ```bash
 set -eu

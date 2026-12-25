@@ -33,6 +33,8 @@ export const es = {
   personLabel: "Persona",
   preferencesLabel: "Preferencias",
   profileLabel: "Perfil",
+  adminRole: "Administrador",
+  userRole: "Usuario",
   securityLabel: "Seguridad",
   backToGroups: "Volver a los grupos",
   backToExpenseList: "Volver a la lista de gastos",

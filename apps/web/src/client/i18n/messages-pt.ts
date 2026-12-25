@@ -33,6 +33,8 @@ export const pt = {
   personLabel: "Pessoa",
   preferencesLabel: "Preferências",
   profileLabel: "Perfil",
+  adminRole: "Administrador",
+  userRole: "Usuário",
   securityLabel: "Segurança",
   backToGroups: "Voltar aos grupos",
   backToExpenseList: "Voltar à lista de despesas",

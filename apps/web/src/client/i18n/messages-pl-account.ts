@@ -194,6 +194,8 @@ export const plAccount = {
   personLabel: "Osoba",
   preferencesLabel: "Preferencje",
   profileLabel: "Profil",
+  adminRole: "Administrator",
+  userRole: "Użytkownik",
   securityLabel: "Bezpieczeństwo",
   backToGroups: "Wróć do grup",
   createdLabel: "Utworzono",
