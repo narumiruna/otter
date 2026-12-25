@@ -113,6 +113,13 @@ SQLite runner 會執行 `PRAGMA integrity_check` 與 `PRAGMA foreign_key_check`�
   - 跨物件操作不是單一交易。清單延遲或名稱暫時被占用時，先查 Ledger 與 alarm；alarm 會補送版本化索引事件，並向 Ledger 核對逾期的名稱保留。不要手動釋放名稱或重建帳本。
 - `RECEIPTS` 只透過授權 API 存取私有 R2。上傳失敗時核對目前版本，只補傳收據。未引用的物件保留 31 天後才可由 alarm 清理，不能用 bucket 到期規則提前刪除。保留期不是備份。
 
+### 手動部署與移除
+
+先執行 `npm ci`，再用 `npx --no-install wrangler whoami` 確認目標帳號。如需登入，執行 `npx --no-install wrangler login`。完成下方驗收並取得授權後，才從 repository root 執行下列指令：
+
+- `just deploy`：建置共用 packages 和 Web，依 `wrangler.jsonc` 發布 `otter` Worker 與靜態資源。保留未列在設定檔中的遠端變數。
+- `just undeploy`：確認後刪除 `otter` Worker，**不是暫停服務或回退版本**。Durable Objects 中的帳號、帳本與歷史可能永久遺失。先停寫並驗證備份可還原。此指令不刪除 R2 bucket 或其中的收據，但保留圖片不等於保留帳本。
+
 ### 管理者交接與回復
 
 每個 API 請求先到 Registry。列出群組會對每個候選 Ledger 各查一次最新權限與摘要；讀一個群組通常經過兩個 DO，寫入還需要索引確認。此設計不適合直接假設為低用量：載入帳本及保留修改歷史會讀取整份明細。以本機 10,000 筆支出的 fixture 為例，新增一筆約讀取 95 萬列、寫入 21 列（兩個 DO 的 SQL cursor 統計，不含 KV 和初始化）。這是本機負載參考，不是帳單或正式平台容量保證。自架 SQLite 的同步查詢也會暫停其他請求；大型或高併發服務應先測量，必要時選 PostgreSQL。

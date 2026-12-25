@@ -23,6 +23,17 @@ down:
 build:
     npm run build
 
+# Build and deploy the otter Worker and its static assets to Cloudflare.
+deploy:
+    npm run build:packages
+    npm run build --workspace @narumitw/otter-web
+    npx --no-install wrangler deploy --config wrangler.jsonc --keep-vars
+
+# Delete the Cloudflare Worker, not the R2 bucket.
+[confirm("Deleting the otter Worker may permanently delete accounts and ledgers in Durable Objects. Continue?")]
+undeploy:
+    npx --no-install wrangler delete --config wrangler.jsonc
+
 start:
     npm start
 
