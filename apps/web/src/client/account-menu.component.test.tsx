@@ -72,7 +72,7 @@ test("opens one account menu trigger with identity and account actions", async (
     screen.getByRole("menuitem", { name: "語言 正體中文" }),
   ).toHaveAttribute("aria-haspopup", "dialog");
   expect(screen.getAllByRole("menuitem")).toHaveLength(3);
-  expect(screen.queryByRole("menuitem", { name: "所有使用者" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "網站管理" })).toBeNull();
   expect(screen.queryByRole("menuitem", { name: "English" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "登出" })).toBeVisible();
 

@@ -12,7 +12,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { version } from "../../package.json";
 import { AccountMenu } from "./account-menu.js";
 import { AccountSettingsPage } from "./account-settings-page.js";
-import { AdminUsersPage } from "./admin-users-page.js";
 import { type AppBootstrap, fetchAppBootstrap } from "./app-bootstrap.js";
 import {
   AuthScreen,
@@ -34,6 +33,7 @@ import {
   pendingPasskeySignupChallengeId,
   supportsPasskeys,
 } from "./passkeys.js";
+import { SiteAdministration } from "./site-administration.js";
 import {
   type AccountPage,
   readAccountPage,
@@ -174,13 +174,13 @@ export function AppShell() {
     const unblock = blockHistory(
       (next) =>
         !accountSettingsMutationActive ||
-        readAccountPage(new URL(next.url)) === "settings",
+        readAccountPage(new URL(next.url)) === accountPage,
     );
     return () => {
       unsubscribe();
       unblock();
     };
-  }, [accountSettingsMutationActive]);
+  }, [accountPage, accountSettingsMutationActive]);
 
   useEffect(() => {
     if (!accountSettingsMutationActive) return;
@@ -213,7 +213,7 @@ export function AppShell() {
   function openAccountPage(page: AccountPage) {
     if (accountPage === page || accountSettingsMutationActive) return false;
     const target = writeAccountPage(new URL(window.location.href), page);
-    // Both account pages share one history entry above the current workspace.
+    // Account pages share one history entry above the current workspace.
     return tryWriteHistoryLocation(
       target,
       accountPage
@@ -239,6 +239,19 @@ export function AppShell() {
         replace: true,
       },
     );
+  }
+
+  function handleClosedRegistration(error: unknown) {
+    if (
+      !(error instanceof ApiResponseError) ||
+      error.code !== "registration_closed"
+    )
+      return false;
+    queryClient.setQueryData<AppBootstrap>(
+      bootstrapQueryKey,
+      (data) => data && { ...data, publicRegistrationEnabled: false },
+    );
+    return true;
   }
 
   async function completeAuth(
@@ -268,6 +281,7 @@ export function AppShell() {
         target === "login" ? messages.signedIn : messages.accountCreated,
       );
     } catch (error) {
+      if (target === "register" && handleClosedRegistration(error)) return;
       setAuthError({
         [target]:
           error instanceof Error
@@ -305,6 +319,7 @@ export function AppShell() {
       if (result.data?.user) setSessionEnded(false);
       announce(messages.accountCreated);
     } catch (error) {
+      if (handleClosedRegistration(error)) return;
       setAuthError({
         register:
           error instanceof ApiResponseError
@@ -427,9 +442,16 @@ export function AppShell() {
             onUpdate={updateUsername}
             user={appData.user}
           />
-        ) : null}
-        {accountPage === "users" ? (
-          <AdminUsersPage user={appData.user} onClose={closeAccountPage} />
+        ) : accountPage ? (
+          <SiteAdministration
+            page={accountPage}
+            user={appData.user}
+            onClose={closeAccountPage}
+            onNavigate={openAccountPage}
+            onMutationChange={setAccountSettingsMutationActive}
+            saving={accountSettingsMutationActive}
+            offline={offline}
+          />
         ) : null}
         <div hidden={!!accountPage}>{authenticatedBody}</div>
       </>
@@ -439,7 +461,13 @@ export function AppShell() {
       <>
         {appData?.pendingShare ? (
           <p className="surface mb-4 p-4" role="status">
-            {messages.signInToEditSharedGroup({ name: appData.pendingShare })}
+            {appData.publicRegistrationEnabled === false
+              ? messages.signInOnlyToEditSharedGroup({
+                  name: appData.pendingShare,
+                })
+              : messages.signInToEditSharedGroup({
+                  name: appData.pendingShare,
+                })}
           </p>
         ) : null}
         <AuthScreen
@@ -455,6 +483,7 @@ export function AppShell() {
             completeAuth("/api/auth/register", credentials)
           }
           passkeySupported={supportsPasskeys()}
+          publicRegistrationEnabled={appData?.publicRegistrationEnabled}
           registerError={authError.register}
         />
       </>

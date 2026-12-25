@@ -47,6 +47,27 @@ export const ja = {
   newestFirst: "登録日の新しい順",
   allRoles: "すべて",
   adminOnly: "このページは管理者のみ閲覧できます。",
+  siteAdministration: "サイト管理",
+  siteSettings: "サイト設定",
+  allowPublicRegistration: "一般ユーザーの新規登録を許可",
+  publicRegistrationDescription:
+    "オンにすると、訪問者はパスワードまたは Passkey でアカウントを作成できます。",
+  registrationOn: "オン",
+  registrationOff: "オフ",
+  registrationUnaffected:
+    "既存のアカウントでのログインや共有リンクの利用は引き続き可能です。",
+  closeRegistrationTitle: "一般ユーザーの新規登録を停止しますか？",
+  closeRegistrationDetail:
+    "訪問者はアカウントを作成できなくなります。登録手続きの途中でも完了できません。",
+  closeRegistration: "新規登録を停止",
+  registrationClosed:
+    "現在、新規登録は受け付けていません。アカウントをお持ちの方は引き続きログインできます。",
+  siteSettingsSaved: "サイト設定を保存しました。",
+  siteSettingsSaveFailed:
+    "変更を確認できませんでした。現在の設定を確認して、もう一度お試しください。",
+  siteSettingsLoadFailed: "サイト設定を読み込めませんでした。",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("{name} を編集するにはログインしてください。", values),
   noMatchingUsers: "該当するユーザーがいません",
   readOnlyLabel: "閲覧専用",
   previousPage: "前のページ",

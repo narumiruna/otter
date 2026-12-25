@@ -46,6 +46,27 @@ export const fr = {
   newestFirst: "Plus récents d’abord",
   allRoles: "Tous",
   adminOnly: "Seuls les administrateurs peuvent consulter cette page.",
+  siteAdministration: "Administration du site",
+  siteSettings: "Paramètres du site",
+  allowPublicRegistration: "Autoriser les inscriptions publiques",
+  publicRegistrationDescription:
+    "Si cette option est activée, les visiteurs peuvent créer un compte avec un mot de passe ou une Passkey.",
+  registrationOn: "Activé",
+  registrationOff: "Désactivé",
+  registrationUnaffected:
+    "Les personnes qui ont déjà un compte peuvent toujours se connecter et les liens partagés restent valides.",
+  closeRegistrationTitle: "Fermer les inscriptions publiques ?",
+  closeRegistrationDetail:
+    "Les visiteurs ne pourront plus créer de compte, même s’ils ont déjà commencé leur inscription.",
+  closeRegistration: "Fermer les inscriptions",
+  registrationClosed:
+    "Les inscriptions sont fermées. Si vous avez déjà un compte, vous pouvez toujours vous connecter.",
+  siteSettingsSaved: "Paramètres du site enregistrés.",
+  siteSettingsSaveFailed:
+    "Impossible de confirmer la modification. Vérifiez le réglage actuel et réessayez.",
+  siteSettingsLoadFailed: "Impossible de charger les paramètres du site.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Connectez-vous pour modifier {name}.", values),
   noMatchingUsers: "Aucun utilisateur ne correspond aux critères",
   readOnlyLabel: "Lecture seule",
   previousPage: "Page précédente",

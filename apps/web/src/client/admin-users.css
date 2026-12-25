@@ -1,6 +1,7 @@
 .admin-users {
   display: grid;
-  width: min(65rem, 100% - 2 * var(--app-chrome-gutter));
+  min-width: 0;
+  container-type: inline-size;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   font-variant-numeric: tabular-nums;
@@ -135,7 +136,7 @@
   min-width: 2.75rem;
   margin: 0;
 }
-@media (max-width: 56rem) {
+@container (max-width: 52rem) {
   .admin-users-tools {
     grid-template-columns: minmax(0, 1fr) fit-content(40%);
   }
@@ -147,7 +148,7 @@
     grid-column: 1 / -1;
   }
 }
-@media (max-width: 43rem) {
+@container (max-width: 41rem) {
   .admin-users-tools {
     gap: 0.5rem;
   }

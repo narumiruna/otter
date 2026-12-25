@@ -191,10 +191,17 @@ Do not prune operation rows while offline clients might retry: they live until t
 
 ## 帳號角色
 
-- 新站台：先限制外部存取，建立並確認第一個帳號為管理員後，再開放註冊。系統依帳號建立順序分配角色，不依 Username 判斷。
+- 新站台：先限制外部存取，確認第一個帳號為指定的管理員，並設定是否開放註冊，再開放外部存取。系統依帳號建立順序分配角色，不依 Username 判斷。
 - 既有站台：PostgreSQL 的 `030_user_roles.sql`、SQLite 與 Worker `AccountRegistry` 的 `003_user_roles.sql` 會新增 `users.role`。
   - 排除分享連結的訪客後，依 `created_at`、`id` 升冪選出第一個帳號，設為 `admin`。其他帳號與訪客均為 `user`。
   - 升級期間暫停註冊，避免舊版 API 在遷移後建立帳號。既有 session 和群組權限不變。
+
+## 公開註冊
+
+- PostgreSQL 的 `031_site_settings.sql`、SQLite 與 Worker `AccountRegistry` 的 `004_site_settings.sql` 新增 `site_settings`。新站台及升級的站台預設開放註冊。設定存於資料庫，重新啟動後保留。
+- Node 部署先執行 `npm run migrate`。Worker 由 `AccountRegistry` 自動遷移。所有 API 執行個體都更新後，再部署 Web。
+- 若不開放註冊，請管理員在「帳號選單 → 網站管理 → 網站設定」關閉「允許公開註冊」。用未登入的瀏覽器確認登入頁不再顯示「建立帳號」。
+- 舊版 API 不會檢查此設定。混用版本或回復舊版前，請先在入口限制註冊要求。保留資料表，待所有 API 更新並驗證設定後再解除限制。
 
 ## Password auth rate limiting
 

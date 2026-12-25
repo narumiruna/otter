@@ -30,6 +30,7 @@ import {
   saveChallenge,
 } from "./server-passkey-store.js";
 import { createFixedWindowRateLimiter } from "./server-rate-limit.js";
+import { requirePublicRegistration } from "./server-site-settings.js";
 import {
   currentUser,
   requestBody,
@@ -212,6 +213,7 @@ export function registerPasskeyRoutes(
         context.header("Retry-After", String(retryAfter));
         return sendError(context, 429, "Passkey 註冊要求過於頻繁，請稍後再試");
       }
+      await requirePublicRegistration(pool, "read");
       const username = stringField(requestBody(context), "username");
       if (!username || !isValidUsername(username)) {
         return sendError(context, 400, usernameValidationMessage);
@@ -248,6 +250,7 @@ export function registerPasskeyRoutes(
     "/api/auth/passkey/register/verify",
     parseRequestBody,
     async (context) => {
+      await requirePublicRegistration(pool, "read");
       const submitted = responseFromBody<RegistrationResponseJSON>(
         context.get("requestBody"),
       );

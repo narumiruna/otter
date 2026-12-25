@@ -204,6 +204,27 @@ export const nlFeatures = {
   newestFirst: "Nieuwste eerst",
   allRoles: "Alle",
   adminOnly: "Alleen beheerders kunnen deze pagina bekijken.",
+  siteAdministration: "Sitebeheer",
+  siteSettings: "Site-instellingen",
+  allowPublicRegistration: "Openbare registratie toestaan",
+  publicRegistrationDescription:
+    "Als deze optie aanstaat, kunnen bezoekers een account aanmaken met een wachtwoord of Passkey.",
+  registrationOn: "Aan",
+  registrationOff: "Uit",
+  registrationUnaffected:
+    "Wie al een account heeft, kan zich nog steeds aanmelden en gedeelde links blijven werken.",
+  closeRegistrationTitle: "Openbare registratie sluiten?",
+  closeRegistrationDetail:
+    "Bezoekers kunnen geen account meer aanmaken, ook niet als ze al met de registratie zijn begonnen.",
+  closeRegistration: "Registratie sluiten",
+  registrationClosed:
+    "De registratie is gesloten. Als je al een account hebt, kun je je nog steeds aanmelden.",
+  siteSettingsSaved: "Site-instellingen opgeslagen.",
+  siteSettingsSaveFailed:
+    "De wijziging kon niet worden bevestigd. Controleer de huidige instelling en probeer het opnieuw.",
+  siteSettingsLoadFailed: "De site-instellingen konden niet worden geladen.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Meld je aan om {name} te bewerken.", values),
   noMatchingUsers: "Geen overeenkomende gebruikers gevonden",
   readOnlyLabel: "Alleen-lezen",
   previousPage: "Vorige pagina",

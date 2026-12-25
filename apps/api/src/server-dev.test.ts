@@ -51,6 +51,9 @@ test(
     const { baseUrl } = await withTestApp({
       appOptions: { devLoginCredentials: credentials },
       prepare: async (pool) => {
+        await pool.query(
+          "UPDATE site_settings SET public_registration_enabled = false",
+        );
         const userId = await ensureDevelopmentAdmin(pool, credentials);
         assert.equal(await ensureDevelopmentAdmin(pool, credentials), userId);
         await ensureDevelopmentFixtures(pool, userId);
@@ -77,8 +80,10 @@ test(
 
     const config = await api<{
       devLoginCredentials: { username: string; password: string } | null;
+      publicRegistrationEnabled: boolean;
     }>(baseUrl, "/api/config");
     assert.equal(config.response.status, 200);
+    assert.equal(config.data.publicRegistrationEnabled, false);
     assert.deepEqual(config.data.devLoginCredentials, {
       username: credentials.username,
       password: credentials.password,

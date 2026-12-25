@@ -6,7 +6,6 @@ import {
 } from "@narumitw/otter-contracts";
 import {
   ArrowDownIcon,
-  ArrowLeftIcon,
   ArrowUpIcon,
   CheckCircledIcon,
   ChevronLeftIcon,
@@ -24,13 +23,7 @@ import { useI18n } from "./i18n.js";
 
 type RoleFilter = UserRole | "all";
 
-export function AdminUsersPage({
-  user,
-  onClose,
-}: {
-  user: User;
-  onClose: () => void;
-}) {
+export function AdminUsersPage({ user }: { user: User }) {
   const { locale, messages } = useI18n();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -110,10 +103,6 @@ export function AdminUsersPage({
   return (
     <section className="admin-users" aria-labelledby="admin-users-title">
       <header className="account-settings-header">
-        <Button variant="ghost" onClick={onClose}>
-          <ArrowLeftIcon aria-hidden="true" />
-          {messages.backToGroups}
-        </Button>
         <div className="admin-users-title">
           <div className="admin-users-heading">
             <h2 id="admin-users-title" ref={heading} tabIndex={-1}>

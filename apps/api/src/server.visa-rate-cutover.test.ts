@@ -136,7 +136,10 @@ test(
         },
       ]),
     );
-    expect(await runMigrations(pool, { logger })).toBe(3);
+    expect(await runMigrations(pool, { logger })).toBe(4);
+    expect((await pool.query("SELECT * FROM site_settings")).rows).toEqual([
+      { id: 1, public_registration_enabled: true },
+    ]);
     expect(await runMigrations(pool, { logger })).toBe(0);
     const after = (
       await pool.query(
@@ -180,7 +183,7 @@ test(
     await pool.query(
       "INSERT INTO trip_exchange_rates (trip_id,currency,rate_to_base) VALUES ('t','TWD',5),('t','USD',160)",
     );
-    expect(await runMigrations(pool, { logger })).toBe(4);
+    expect(await runMigrations(pool, { logger })).toBe(5);
     const valid = {
       baseCurrency: "TWD",
       source: "visa",

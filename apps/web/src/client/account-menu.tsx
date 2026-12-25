@@ -2,10 +2,10 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  DashboardIcon,
   ExitIcon,
   GearIcon,
   GlobeIcon,
-  PersonIcon,
 } from "@radix-ui/react-icons";
 import { DropdownMenu } from "@radix-ui/themes";
 import { forwardRef, useRef, useState } from "react";
@@ -124,12 +124,18 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
             </DropdownMenu.Item>
             {user.role === "admin" ? (
               <DropdownMenu.Item
-                aria-current={accountPage === "users" ? "page" : undefined}
+                aria-current={
+                  accountPage === "admin" || accountPage === "users"
+                    ? "page"
+                    : undefined
+                }
                 disabled={accountActionsDisabled}
-                onSelect={() => selectPage("users")}
+                onSelect={() =>
+                  selectPage(accountPage === "users" ? "users" : "admin")
+                }
               >
-                <PersonIcon aria-hidden="true" />
-                {messages.allUsers}
+                <DashboardIcon aria-hidden="true" />
+                {messages.siteAdministration}
               </DropdownMenu.Item>
             ) : null}
             <DropdownMenu.Item

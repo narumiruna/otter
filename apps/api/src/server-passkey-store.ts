@@ -10,6 +10,7 @@ import {
   sqlNow,
 } from "./database.js";
 import { insertAccount } from "./server-accounts.js";
+import { requirePublicRegistration } from "./server-site-settings.js";
 import {
   createSession,
   findUserByUsername,
@@ -147,6 +148,7 @@ export async function reservePasskeySignup(
   );
   return withTransaction(pool, async (client) => {
     await lockUsernameClaim(client, username);
+    await requirePublicRegistration(client, "lock");
     await client.query(
       `DELETE FROM passkey_signup_challenges
        WHERE username = $1 AND expires_at <= ${sqlNow(client)}`,

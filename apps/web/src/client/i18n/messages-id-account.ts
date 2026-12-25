@@ -196,6 +196,27 @@ export const idAccount = {
   newestFirst: "Terbaru dahulu",
   allRoles: "Semua",
   adminOnly: "Hanya administrator yang dapat melihat halaman ini.",
+  siteAdministration: "Administrasi situs",
+  siteSettings: "Pengaturan situs",
+  allowPublicRegistration: "Izinkan pendaftaran umum",
+  publicRegistrationDescription:
+    "Jika opsi ini aktif, pengunjung dapat membuat akun dengan kata sandi atau Passkey.",
+  registrationOn: "Aktif",
+  registrationOff: "Nonaktif",
+  registrationUnaffected:
+    "Pengguna yang sudah memiliki akun tetap dapat masuk dan tautan yang dibagikan tetap berfungsi.",
+  closeRegistrationTitle: "Tutup pendaftaran umum?",
+  closeRegistrationDetail:
+    "Pengunjung tidak akan dapat membuat akun, meskipun sudah memulai pendaftaran.",
+  closeRegistration: "Tutup pendaftaran",
+  registrationClosed:
+    "Pendaftaran ditutup. Jika sudah memiliki akun, Anda tetap dapat masuk.",
+  siteSettingsSaved: "Pengaturan situs disimpan.",
+  siteSettingsSaveFailed:
+    "Perubahan tidak dapat dikonfirmasi. Periksa pengaturan saat ini dan coba lagi.",
+  siteSettingsLoadFailed: "Pengaturan situs tidak dapat dimuat.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Masuk untuk mengedit {name}.", values),
   noMatchingUsers: "Tidak ada pengguna yang cocok",
   readOnlyLabel: "Hanya baca",
   previousPage: "Halaman sebelumnya",

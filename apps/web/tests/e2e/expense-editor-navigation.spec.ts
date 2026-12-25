@@ -572,7 +572,7 @@ for (const result of ["success", "failure", "conflict", "pending"] as const) {
       await page.keyboard.press("ArrowDown");
       await page.keyboard.press("ArrowDown");
       await expect(
-        page.getByRole("menuitem", { name: "All users" }),
+        page.getByRole("menuitem", { name: "Site administration" }),
       ).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(account).toBeFocused();

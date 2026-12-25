@@ -205,6 +205,27 @@ export const itAccount = {
   newestFirst: "Più recenti prima",
   allRoles: "Tutti",
   adminOnly: "Solo gli amministratori possono visualizzare questa pagina.",
+  siteAdministration: "Amministrazione del sito",
+  siteSettings: "Impostazioni del sito",
+  allowPublicRegistration: "Consenti la registrazione pubblica",
+  publicRegistrationDescription:
+    "Se questa opzione è attiva, i visitatori possono creare un account con una password o una Passkey.",
+  registrationOn: "Attiva",
+  registrationOff: "Disattivata",
+  registrationUnaffected:
+    "Chi ha già un account può ancora accedere e i link condivisi continuano a funzionare.",
+  closeRegistrationTitle: "Chiudere la registrazione pubblica?",
+  closeRegistrationDetail:
+    "I visitatori non potranno creare account, anche se hanno già iniziato la registrazione.",
+  closeRegistration: "Chiudi la registrazione",
+  registrationClosed:
+    "Le registrazioni sono chiuse. Se hai già un account, puoi ancora accedere.",
+  siteSettingsSaved: "Impostazioni del sito salvate.",
+  siteSettingsSaveFailed:
+    "Impossibile confermare la modifica. Controlla l’impostazione attuale e riprova.",
+  siteSettingsLoadFailed: "Impossibile caricare le impostazioni del sito.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Accedi per modificare {name}.", values),
   noMatchingUsers: "Nessun utente corrisponde ai criteri",
   readOnlyLabel: "Sola lettura",
   previousPage: "Pagina precedente",

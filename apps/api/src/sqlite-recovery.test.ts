@@ -120,6 +120,53 @@ function upload(owner: ReturnType<typeof http>, url: string, version: number) {
   });
 }
 
+test("a closure during password fallback rolls back the claim and survives restart", async () => {
+  const live = await start();
+  const admin = await register(live.baseUrl, "alice");
+  const username = "pending";
+  const { challengeId } = await http(live.baseUrl).json<{
+    challengeId: string;
+  }>("/api/auth/passkey/register/options", {
+    method: "POST",
+    body: { username },
+  });
+  const db = await openNodeDatabase(`sqlite://${live.file}`);
+  assert.equal(db.dialect, "sqlite");
+  try {
+    const app = createApp({
+      ...db,
+      async transaction(operation) {
+        // Close after the public check and hashing, before BEGIN IMMEDIATE.
+        await admin.json("/api/admin/settings", {
+          method: "PATCH",
+          body: { publicRegistrationEnabled: false },
+        });
+        return db.transaction(operation);
+      },
+    });
+    const signup = await app.request("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, challengeId, password: "password123" }),
+    });
+    expect(signup.status).toBe(403);
+    expect(await signup.json()).toMatchObject({ code: "registration_closed" });
+    expect(
+      (await db.query("SELECT id FROM passkey_signup_challenges")).rows,
+    ).toEqual([{ id: challengeId }]);
+    expect((await db.query("SELECT username FROM users")).rows).toEqual([
+      { username: "alice" },
+    ]);
+  } finally {
+    await db.end();
+  }
+  await live.stop();
+  const restarted = await start(live.file);
+  expect(await http(restarted.baseUrl).json("/api/config")).toMatchObject({
+    publicRegistrationEnabled: false,
+  });
+});
+
 test("a live backup restores the session, ledger, history, image and deleted operation after 129 newer writes", async () => {
   const { live, owner, path, expenses, expense, other } = await setup();
   const oldest = operation(expense);

@@ -197,6 +197,27 @@ export const msFeatures = {
   newestFirst: "Terkini dahulu",
   allRoles: "Semua",
   adminOnly: "Hanya pentadbir boleh melihat halaman ini.",
+  siteAdministration: "Pentadbiran laman web",
+  siteSettings: "Tetapan laman web",
+  allowPublicRegistration: "Benarkan pendaftaran awam",
+  publicRegistrationDescription:
+    "Apabila pilihan ini dihidupkan, pelawat boleh mencipta akaun dengan kata laluan atau Passkey.",
+  registrationOn: "Hidup",
+  registrationOff: "Mati",
+  registrationUnaffected:
+    "Pengguna yang sudah mempunyai akaun masih boleh log masuk dan pautan yang dikongsi masih berfungsi.",
+  closeRegistrationTitle: "Tutup pendaftaran awam?",
+  closeRegistrationDetail:
+    "Pelawat tidak akan dapat mencipta akaun walaupun mereka sudah memulakan pendaftaran.",
+  closeRegistration: "Tutup pendaftaran",
+  registrationClosed:
+    "Pendaftaran ditutup. Jika anda sudah mempunyai akaun, anda masih boleh log masuk.",
+  siteSettingsSaved: "Tetapan laman web telah disimpan.",
+  siteSettingsSaveFailed:
+    "Perubahan tidak dapat disahkan. Semak tetapan semasa dan cuba lagi.",
+  siteSettingsLoadFailed: "Tetapan laman web tidak dapat dimuatkan.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Log masuk untuk menyunting {name}.", values),
   noMatchingUsers: "Tiada pengguna yang sepadan",
   readOnlyLabel: "Paparan sahaja",
   previousPage: "Halaman sebelumnya",

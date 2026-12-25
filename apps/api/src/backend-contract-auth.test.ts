@@ -93,6 +93,95 @@ describe("account HTTP contract", () => {
     });
   });
 
+  test("only an admin browser session can change the registration setting", async () => {
+    const { baseUrl, owner, path } = await ledger();
+    const member = await register(baseUrl, "bob");
+    const bearer = await issueToken(owner);
+    const { guest } = await share(owner, path, "anyone-edit");
+    const settings = "/api/admin/settings";
+    for (const headers of [
+      {},
+      bearer.headers,
+      guest.headers,
+      { ...owner.headers, ...bearer.headers },
+      { ...owner.headers, ...guest.headers },
+    ]) {
+      const { response } = await api(baseUrl, settings, {
+        headers,
+        method: "PATCH",
+        body: JSON.stringify({ publicRegistrationEnabled: false }),
+      });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+    }
+    await member.json(settings, {
+      method: "PATCH",
+      body: { publicRegistrationEnabled: false },
+      status: 403,
+    });
+    for (const value of [undefined, null, "false", 0, 1, [], {}]) {
+      await owner.json(settings, {
+        method: "PATCH",
+        body: { publicRegistrationEnabled: value },
+        status: 400,
+      });
+    }
+    expect(await http(baseUrl).json("/api/config")).toEqual({
+      devLoginCredentials: null,
+      publicRegistrationEnabled: true,
+    });
+  });
+
+  test("closing registration preserves password login and new guest links; reopening allows signup", async () => {
+    const { baseUrl, owner, path } = await ledger();
+    const config = async (publicRegistrationEnabled: boolean) => {
+      const { data, response } = await api(baseUrl, "/api/config");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(data).toEqual({
+        devLoginCredentials: null,
+        publicRegistrationEnabled,
+      });
+    };
+    const update = async (publicRegistrationEnabled: boolean) => {
+      const { data, response } = await api(baseUrl, "/api/admin/settings", {
+        method: "PATCH",
+        headers: owner.headers,
+        body: JSON.stringify({ publicRegistrationEnabled }),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+      expect(data).toEqual({ publicRegistrationEnabled });
+      await config(publicRegistrationEnabled);
+    };
+    await config(true);
+    await update(false);
+    const client = http(baseUrl);
+    for (const username of ["alice", "new_user"]) {
+      expect(
+        await client.json("/api/auth/register", {
+          method: "POST",
+          body: { username, password: "password123" },
+          status: 403,
+        }),
+      ).toEqual({ error: "目前不開放註冊", code: "registration_closed" });
+    }
+    expect(
+      await client.json("/api/auth/login", {
+        method: "POST",
+        body: { username: "alice", password: "password123" },
+      }),
+    ).toEqual({ user: owner.user });
+    const { guest } = await share(owner, path, "anyone-edit");
+    await guest.trip(`${path}/participants`, {
+      method: "POST",
+      body: { name: "Pat" },
+      status: 201,
+    });
+    await update(true);
+    expect((await register(baseUrl, "new_user")).user.role).toBe("user");
+  });
+
   test("directory searches are literal and counts precede the role filter", async () => {
     const { baseUrl } = await backend();
     const admin = await register(baseUrl, "alice");

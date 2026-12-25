@@ -47,6 +47,27 @@ export const ko = {
   newestFirst: "최근 가입한 순",
   allRoles: "전체",
   adminOnly: "관리자만 이 페이지를 볼 수 있습니다.",
+  siteAdministration: "사이트 관리",
+  siteSettings: "사이트 설정",
+  allowPublicRegistration: "공개 회원 가입 허용",
+  publicRegistrationDescription:
+    "이 옵션을 켜면 방문자가 비밀번호나 Passkey로 계정을 만들 수 있습니다.",
+  registrationOn: "켜짐",
+  registrationOff: "꺼짐",
+  registrationUnaffected:
+    "기존 계정으로 계속 로그인할 수 있으며 공유 링크도 계속 사용할 수 있습니다.",
+  closeRegistrationTitle: "공개 회원 가입을 중단할까요?",
+  closeRegistrationDetail:
+    "방문자는 계정을 만들 수 없게 됩니다. 이미 시작한 가입 절차도 완료할 수 없습니다.",
+  closeRegistration: "회원 가입 중단",
+  registrationClosed:
+    "현재 회원 가입을 받지 않습니다. 계정이 있으면 계속 로그인할 수 있습니다.",
+  siteSettingsSaved: "사이트 설정을 저장했습니다.",
+  siteSettingsSaveFailed:
+    "변경 사항을 확인할 수 없습니다. 현재 설정을 확인한 후 다시 시도하세요.",
+  siteSettingsLoadFailed: "사이트 설정을 불러올 수 없습니다.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("{name} 그룹을 편집하려면 로그인하세요.", values),
   noMatchingUsers: "검색 조건에 맞는 사용자가 없습니다",
   readOnlyLabel: "보기 전용",
   previousPage: "이전 페이지",

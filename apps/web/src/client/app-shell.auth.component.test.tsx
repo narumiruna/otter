@@ -82,6 +82,81 @@ test.each([
   },
 );
 
+async function openRegistrationScreen(path: string, enabled: boolean) {
+  window.history.replaceState({}, "", path);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input), window.location.origin).pathname;
+      if (url === "/api/config")
+        return Response.json({
+          devLoginCredentials: null,
+          publicRegistrationEnabled: enabled,
+        });
+      if (url === "/api/me") return Response.json({ user: null });
+      if (url.startsWith("/api/share/"))
+        return Response.json({ mode: "signed-in-edit", tripName: "Taipei" });
+      if (url === "/api/auth/register")
+        return Response.json(
+          { code: "registration_closed", error: "目前不開放註冊" },
+          { status: 403 },
+        );
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
+  const view = render(
+    <Theme>
+      <I18nProvider initialLocale="en">
+        <QueryClientProvider client={new QueryClient()}>
+          <AppShell />
+        </QueryClientProvider>
+      </I18nProvider>
+    </Theme>,
+  );
+  await view.findByRole("heading", { name: "Sign in" });
+  return view;
+}
+
+test.each(["/", `/share/${"x".repeat(43)}`])(
+  "closed registration keeps only login actions at %s",
+  async (path) => {
+    const view = await openRegistrationScreen(path, false);
+    expect(view.getByText(/Registration is closed/)).toBeVisible();
+    expect(view.queryByText(/create an? account|create account/i)).toBeNull();
+    expect(view.getByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(
+      view.getByRole("button", { name: "Sign in with a passkey" }),
+    ).toBeEnabled();
+    if (path !== "/")
+      expect(view.getByText("Sign in to edit Taipei.")).toBeVisible();
+  },
+);
+
+test.each(["password", "passkey"])(
+  "a stale %s signup returns to sign-in when registration closes",
+  async (method) => {
+    const view = await openRegistrationScreen("/", true);
+    const user = userEvent.setup();
+    const create = { name: "Create account" };
+    await user.click(view.getByRole("button", create));
+    await user.type(view.getByRole("textbox", { name: "Username" }), "Alice");
+    if (method === "password") {
+      await user.type(view.getByLabelText("Password"), "password123");
+      await user.click(view.getByRole("button", create));
+    } else {
+      vi.mocked(createAccountWithPasskey).mockRejectedValue(
+        new ApiResponseError("目前不開放註冊", 403, "registration_closed"),
+      );
+      await user.click(
+        view.getByRole("button", { name: "Create account with a passkey" }),
+      );
+    }
+    expect(await view.findByText(/Registration is closed/)).toBeVisible();
+    expect(view.queryByRole("button", create)).toBeNull();
+    expect(view.getByRole("button", { name: "Sign in" })).toBeEnabled();
+  },
+);
+
 test("password signup can fall back after a cancelled passkey prompt", async () => {
   window.history.replaceState({}, "", "/");
   vi.mocked(createAccountWithPasskey).mockRejectedValue(new Error("cancelled"));

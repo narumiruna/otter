@@ -224,6 +224,27 @@ export const fil = {
   newestFirst: "Pinakabago muna",
   allRoles: "Lahat",
   adminOnly: "Mga tagapangasiwa lang ang makakakita sa pahinang ito.",
+  siteAdministration: "Pangangasiwa ng site",
+  siteSettings: "Mga setting ng site",
+  allowPublicRegistration: "Payagan ang pampublikong pagpaparehistro",
+  publicRegistrationDescription:
+    "Kapag naka-on ito, puwedeng gumawa ng account ang mga bisita gamit ang password o Passkey.",
+  registrationOn: "Naka-on",
+  registrationOff: "Naka-off",
+  registrationUnaffected:
+    "Makakapag-sign in pa rin ang mga may account at gagana pa rin ang mga ibinahaging link.",
+  closeRegistrationTitle: "Isara ang pampublikong pagpaparehistro?",
+  closeRegistrationDetail:
+    "Hindi na makakagawa ng account ang mga bisita kahit nagsimula na silang magparehistro.",
+  closeRegistration: "Isara ang pagpaparehistro",
+  registrationClosed:
+    "Sarado ang pagpaparehistro. Kung may account ka na, puwede ka pa ring mag-sign in.",
+  siteSettingsSaved: "Na-save na ang mga setting ng site.",
+  siteSettingsSaveFailed:
+    "Hindi makumpirma ang pagbabago. Suriin ang kasalukuyang setting at subukang muli.",
+  siteSettingsLoadFailed: "Hindi ma-load ang mga setting ng site.",
+  signInOnlyToEditSharedGroup: (values: MessageValues) =>
+    interpolate("Mag-sign in para i-edit ang {name}.", values),
   noMatchingUsers: "Walang tumutugmang gumagamit",
   readOnlyLabel: "Para sa pagtingin lang",
   previousPage: "Nakaraang pahina",

@@ -73,6 +73,10 @@ export type User = {
   role: UserRole;
 };
 
+export type SiteSettings = {
+  publicRegistrationEnabled: boolean;
+};
+
 export const adminUsersPageSize = 8;
 
 export type AdminUsersResponse = {

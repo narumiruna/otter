@@ -10,6 +10,7 @@ import {
   sqlNow,
   withTransaction,
 } from "./database.js";
+import { requirePublicRegistration } from "./server-site-settings.js";
 import { createSession, iso, publicUser, type User } from "./server-support.js";
 import {
   isUsernameReserved,
@@ -124,6 +125,7 @@ export async function roleForNewAccount(db: Queryable): Promise<UserRole> {
 type NewAccount = Pick<User, "id" | "name" | "username" | "passwordHash">;
 
 export async function insertAccount(db: Queryable, account: NewAccount) {
+  await requirePublicRegistration(db, "lock");
   const role = await roleForNewAccount(db);
   const result = await db.query<PublicUser>(
     `INSERT INTO users (id, name, username, password_hash, role)

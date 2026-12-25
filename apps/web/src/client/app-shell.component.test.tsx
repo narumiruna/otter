@@ -78,7 +78,10 @@ beforeEach(() => {
       const pathname = new URL(String(input), window.location.origin).pathname;
       const method = input instanceof Request ? input.method : init?.method;
       if (pathname === "/api/config") {
-        return Response.json({ devLoginCredentials: null });
+        return Response.json({
+          devLoginCredentials: null,
+          publicRegistrationEnabled: true,
+        });
       }
       if (pathname === "/api/me" && method === "PATCH" && renameResponse)
         return renameResponse;
@@ -176,7 +179,7 @@ test("account settings preserves expense drafts across history navigation", asyn
   expect(confirm).not.toHaveBeenCalled();
 });
 
-test("saving a username blocks directory navigation only until the update finishes", async () => {
+test("saving a username blocks site administration only until the update finishes", async () => {
   let finish: (response: Response) => void = () => undefined;
   renameResponse = new Promise<Response>((resolve) => {
     finish = resolve;
@@ -191,7 +194,7 @@ test("saving a username blocks directory navigation only until the update finish
   const trigger = view.getByRole("button", { name: "Alice 的帳號選單" });
   await user.click(trigger);
   expect(
-    await view.findByRole("menuitem", { name: "所有使用者" }),
+    await view.findByRole("menuitem", { name: "網站管理" }),
   ).toHaveAttribute("aria-disabled", "true");
   await user.keyboard("{Escape}");
   await waitFor(() => expect(view.queryByRole("menu")).toBeNull());
@@ -202,7 +205,11 @@ test("saving a username blocks directory navigation only until the update finish
   await waitFor(() => expect(username).not.toBeInTheDocument());
   await waitFor(() => expect(trigger).toHaveFocus());
   await user.keyboard("{ArrowDown}");
-  await user.click(await view.findByRole("menuitem", { name: "所有使用者" }));
+  await user.click(await view.findByRole("menuitem", { name: "網站管理" }));
+  expect(
+    await view.findByRole("switch", { name: "允許公開註冊" }),
+  ).toBeChecked();
+  await user.click(view.getByRole("button", { name: "所有使用者" }));
   expect(await view.findByRole("table", { name: "所有使用者" })).toBeVisible();
 });
 

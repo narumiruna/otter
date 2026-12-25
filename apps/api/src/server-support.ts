@@ -206,8 +206,9 @@ export function sendError(
   context: OtterContext,
   status: ContentfulStatusCode,
   error: string,
+  code?: string,
 ) {
-  return context.json({ error }, status);
+  return context.json({ error, code }, status);
 }
 
 export function getCookie(req: Request, name: string): string | undefined {

@@ -1,6 +1,7 @@
 import schema from "../db/migrations/sqlite/001_schema.sql";
 import snapshots from "../db/migrations/sqlite/002_expense_snapshots.sql";
 import userRoles from "../db/migrations/sqlite/003_user_roles.sql";
+import siteSettings from "../db/migrations/sqlite/004_site_settings.sql";
 import ledger from "../db/migrations/worker/ledger.sql";
 import receipts from "../db/migrations/worker/receipts.sql";
 import registry from "../db/migrations/worker/registry.sql";
@@ -14,7 +15,7 @@ export function migrate(
   const key = `schema:${role}`;
   const migrations =
     role === "registry"
-      ? [schema, registry, userRoles]
+      ? [schema, registry, userRoles, siteSettings]
       : [schema, snapshots, ledger, receipts];
   storage.transactionSync(() => {
     const version = storage.kv.get<number>(key) ?? 0;
