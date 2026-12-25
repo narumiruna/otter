@@ -45,13 +45,19 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
     forwardedRef,
   ) {
     const { locale, messages, setLocale } = useI18n();
-    const pendingAction = useRef<AccountPage | "language" | null>(null);
+    const pendingAction = useRef<
+      "language" | { page: AccountPage; source: string } | null
+    >(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const selectedLanguage = useRef<HTMLButtonElement>(null);
     const [languageOpen, setLanguageOpen] = useState(false);
     const currentLanguage = languageOptions.find(
       (option) => option.locale === locale,
     );
+
+    function selectPage(page: AccountPage) {
+      pendingAction.current = { page, source: window.location.href };
+    }
 
     return (
       <>
@@ -90,7 +96,11 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
               if (action === "language") {
                 event.preventDefault();
                 setLanguageOpen(true);
-              } else if (onOpenAccountPage(action)) {
+              } else if (
+                // Back can change the workspace while the menu closes.
+                action.source === window.location.href &&
+                onOpenAccountPage(action.page)
+              ) {
                 event.preventDefault();
               }
             }}
@@ -107,9 +117,7 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
             <DropdownMenu.Separator />
             <DropdownMenu.Item
               aria-current={accountPage === "settings" ? "page" : undefined}
-              onSelect={() => {
-                pendingAction.current = "settings";
-              }}
+              onSelect={() => selectPage("settings")}
             >
               <GearIcon aria-hidden="true" />
               {messages.accountSettings}
@@ -118,9 +126,7 @@ export const AccountMenu = forwardRef<HTMLButtonElement, AccountMenuProps>(
               <DropdownMenu.Item
                 aria-current={accountPage === "users" ? "page" : undefined}
                 disabled={accountActionsDisabled}
-                onSelect={() => {
-                  pendingAction.current = "users";
-                }}
+                onSelect={() => selectPage("users")}
               >
                 <PersonIcon aria-hidden="true" />
                 {messages.allUsers}

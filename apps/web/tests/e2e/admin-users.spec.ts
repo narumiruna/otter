@@ -74,6 +74,7 @@ test("the admin directory preserves an expense draft across Back, Forward and ac
   await expect(page).toHaveURL(`${source}&account=settings`);
   await trigger.click();
   await page.getByRole("menuitem", { name: "All users" }).click();
+  await expect(table).toBeVisible();
   await page.getByRole("button", { name: "Back to groups" }).click();
   await expect(page).toHaveURL(source);
   await expect(draft).toHaveValue("Unsaved dinner");
