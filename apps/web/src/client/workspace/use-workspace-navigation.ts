@@ -6,8 +6,8 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
-  isAccountSettingsLocation,
   isSameWorkspaceLocation,
+  readAccountPage,
   readWorkspaceLocation,
   type WorkspaceLocation,
   writeWorkspaceLocation,
@@ -24,7 +24,7 @@ import {
 
 function settingsSource(snapshot: HistorySnapshot): string | null {
   const source = snapshot.state[accountSettingsSourceKey];
-  return isAccountSettingsLocation(new URL(snapshot.url)) &&
+  return readAccountPage(new URL(snapshot.url)) &&
     snapshot.entry.index > 0 &&
     typeof source === "string" &&
     source.length > 0 &&
@@ -64,7 +64,7 @@ export function useWorkspaceNavigation({
   const snapshot = useSyncExternalStore(subscribeHistory, getHistorySnapshot);
   const location = readWorkspaceLocation(new URL(snapshot.url));
   const previousSnapshot = useRef(snapshot);
-  // Settings reload must retain the identity of the workspace below it.
+  // An account page reload must retain the identity of the workspace below it.
   const entryKey = useRef(workspaceKey(snapshot));
   const activation = useRef(0);
   const previous = previousSnapshot.current;

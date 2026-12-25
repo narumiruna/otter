@@ -567,6 +567,18 @@ for (const result of ["success", "failure", "conflict", "pending"] as const) {
       await expect(
         editor(page).getByRole("button", { name: "Cancel", exact: true }),
       ).toBeDisabled();
+      const account = page.getByRole("button", { name: "Alex's account menu" });
+      await account.focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await expect(
+        page.getByRole("menuitem", { name: "All users" }),
+      ).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(account).toBeFocused();
+      await expect(page).toHaveURL(editUrl);
+      await expectEditor(page, "Saved dinner");
+
       const before = await page.evaluate(() => ({
         state: history.state,
         length: history.length,

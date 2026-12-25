@@ -73,6 +73,13 @@ export type User = {
   role: UserRole;
 };
 
+export const adminUsersPageSize = 8;
+
+export type AdminUsersResponse = {
+  users: (User & { createdAt: string })[];
+  counts: Record<UserRole, number>;
+};
+
 export type TripSummary = {
   id: string;
   name: string;

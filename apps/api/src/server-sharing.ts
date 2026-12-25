@@ -16,6 +16,7 @@ import {
   type LoadedTrip,
   loadTripById,
   loadTripForUser,
+  privateBrowserRequest,
   requestBody,
   sendError,
   userFromRequest,
@@ -86,17 +87,6 @@ function shareOrigin(context: OtterContext) {
   return `${url.protocol}//${context.req.header("host") ?? url.host}`;
 }
 
-const requireShareRecoverySession: OtterMiddleware = async (context, next) => {
-  context.header("Cache-Control", "private, no-store");
-  if (
-    context.req.header("authorization") !== undefined ||
-    context.req.header("X-Otter-Share-Token") !== undefined
-  ) {
-    return sendError(context, 401, "請先登入");
-  }
-  await next();
-};
-
 export function registerShareRoutes(
   app: OtterApp,
   pool: Database,
@@ -107,7 +97,7 @@ export function registerShareRoutes(
     "/api/trips/:tripId/share-links",
     mustHaveBrowserSession,
     parseRequestBody,
-    requireShareRecoverySession,
+    privateBrowserRequest,
     async (context) => {
       const result = await recoverShareLinks(
         pool,
@@ -125,7 +115,7 @@ export function registerShareRoutes(
     "/api/trips/:tripId/share-links",
     mustHaveBrowserSession,
     parseRequestBody,
-    requireShareRecoverySession,
+    privateBrowserRequest,
     async (context) => {
       const result = await changeShareLink(
         pool,

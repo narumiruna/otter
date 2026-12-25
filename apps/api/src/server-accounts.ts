@@ -1,15 +1,94 @@
-import type { User as PublicUser, UserRole } from "@narumitw/otter-contracts";
+import {
+  type AdminUsersResponse,
+  adminUsersPageSize,
+  type User as PublicUser,
+  type UserRole,
+} from "@narumitw/otter-contracts";
 import {
   type Database,
   type Queryable,
   sqlNow,
   withTransaction,
 } from "./database.js";
-import { createSession, type User } from "./server-support.js";
+import { createSession, iso, publicUser, type User } from "./server-support.js";
 import {
   isUsernameReserved,
   lockUsernameClaim,
 } from "./server-username-reservations.js";
+
+// SQLite's lower() only folds ASCII. Match case variants in a bracket
+// expression and quote GLOB metacharacters so the search stays literal.
+function sqliteSearchPattern(search: string) {
+  let pattern = "*";
+  for (const char of search) {
+    const variants = [char.toUpperCase(), char.toLowerCase()].filter(
+      (other) => other !== char && other.length === char.length,
+    );
+    pattern +=
+      variants.length || "*?[".includes(char)
+        ? `[${char}${variants.join("")}]`
+        : char;
+  }
+  return `${pattern}*`;
+}
+
+type DirectoryRow = {
+  admin_count: number | string;
+  user_count: number | string;
+} & ((PublicUser & { created_at: Date | string }) | { id: null });
+
+export async function adminUsersPage(
+  db: Queryable,
+  query: {
+    search: string;
+    role: UserRole | undefined;
+    order: "asc" | "desc";
+    offset: number;
+  },
+): Promise<AdminUsersResponse> {
+  const { search, role, order, offset } = query;
+  const sqlite = db.dialect === "sqlite";
+  const match = sqlite
+    ? "name GLOB $1 OR username GLOB $1"
+    : "strpos(lower(name), lower($1)) > 0 OR strpos(lower(username), lower($1)) > 0";
+  const sort = order === "desc" ? "created_at DESC, id DESC" : "created_at, id";
+  // One statement keeps counts and rows in the same snapshot. The left join
+  // preserves the counts even when the requested page is empty.
+  const { rows } = await db.query<DirectoryRow>(
+    `WITH matches AS (
+       SELECT id, name, username, role, created_at FROM users
+       WHERE NOT EXISTS (SELECT 1 FROM trip_share_links WHERE guest_user_id = users.id)
+         AND ($1 = '' OR ${match})
+     ), counts AS (
+       SELECT count(*) FILTER (WHERE role = 'admin') AS admin_count,
+              count(*) FILTER (WHERE role = 'user') AS user_count
+       FROM matches
+     ), page AS (
+       SELECT * FROM matches WHERE CAST($2 AS text) IS NULL OR role = $2
+       ORDER BY ${sort} LIMIT $3 OFFSET $4
+     )
+     SELECT counts.*, page.* FROM counts LEFT JOIN page ON true
+     ORDER BY ${sort}`,
+    [
+      sqlite && search ? sqliteSearchPattern(search) : search,
+      role ?? null,
+      adminUsersPageSize,
+      offset,
+    ],
+  );
+  const users: AdminUsersResponse["users"] = [];
+  for (const row of rows) {
+    if (row.id !== null)
+      users.push({ ...publicUser(row), createdAt: iso(row.created_at) });
+  }
+  return {
+    users,
+    counts: {
+      admin: Number(rows[0].admin_count),
+      user: Number(rows[0].user_count),
+    },
+  };
+}
 
 export function renameUser(
   pool: Database,

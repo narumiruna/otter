@@ -1,3 +1,4 @@
+import { adminUsersPageSize } from "@narumitw/otter-contracts";
 import { type Currency, isCurrency } from "@narumitw/otter-core/money";
 import type { Participant } from "@narumitw/otter-core/settlement";
 import {
@@ -8,7 +9,12 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import type { Database } from "./database.js";
 import { isUniqueViolation } from "./database.js";
-import { registerUser, removeSession, renameUser } from "./server-accounts.js";
+import {
+  adminUsersPage,
+  registerUser,
+  removeSession,
+  renameUser,
+} from "./server-accounts.js";
 import type { AiAuthOptions } from "./server-ai-auth.js";
 import { registerAiSettingsRoutes } from "./server-ai-settings.js";
 import { registerBackupRoutes } from "./server-backup.js";
@@ -56,6 +62,7 @@ import {
   makeId,
   normalizeUsername,
   nowIso,
+  privateBrowserRequest,
   publicUser,
   requestBody,
   requireSessionUser,
@@ -159,6 +166,41 @@ export function createApi(
           : null,
       });
     });
+
+    app.get(
+      "/api/admin/users",
+      privateBrowserRequest,
+      mustHaveBrowserSession,
+      async (context) => {
+        if (currentUser(context).role !== "admin")
+          return sendError(context, 403, "只有管理員可查看使用者");
+
+        const {
+          role,
+          order = "asc",
+          page = "1",
+          search = "",
+        } = context.req.query();
+        const offset = (Number(page) - 1) * adminUsersPageSize;
+        if (
+          (role !== undefined && role !== "admin" && role !== "user") ||
+          (order !== "asc" && order !== "desc") ||
+          !/^[1-9]\d*$/.test(page) ||
+          !Number.isSafeInteger(offset) ||
+          search.length > 256 ||
+          search.includes("\0")
+        )
+          return sendError(context, 400, "使用者查詢格式錯誤");
+
+        const result = await adminUsersPage(pool, {
+          role,
+          order,
+          offset,
+          search: search.trim().replace(/^@/, "").trimStart(),
+        });
+        return context.json(result);
+      },
+    );
 
     app.get("/api/me", parseRequestBody, async (context) => {
       const user = await userFromRequest(pool, context.req.raw);

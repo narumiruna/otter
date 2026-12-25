@@ -159,6 +159,16 @@ Migration 022 為 `participants` 新增可空的 `settled_by_id`（同群組外�
 
 註冊、密碼登入及 `GET /api/me`、`PATCH /api/me` 回傳的帳號物件包含 `role`（`admin` 或 `user`）。開發環境在空白資料庫建立的預設帳號是第一個帳號，因此取得 `admin`。重新執行初始化不會更改既有角色。
 
+管理員從帳號選單開啟 `?account=users`。瀏覽器透過 `GET /api/admin/users` 讀取清單。Node 使用站台資料庫，Worker 使用 AccountRegistry。
+
+- 僅接受管理員的瀏覽器 session。缺少有效 session，或帶有 `Authorization` 或 `X-Otter-Share-Token` header，回傳 401。一般使用者的 session 回傳 403。回應設為 `Cache-Control: private, no-store`。
+- 查詢參數均為選填，格式錯誤時回傳 400。例如 `GET /api/admin/users?search=lee&role=user&order=desc&page=1`。
+  - `search`：在顯示名稱和 Username 搜尋連續文字，忽略前後空白和開頭的一個 `@`。不解析萬用字元。最長 256 個 UTF-16 code units，不接受 NUL。
+  - `role`：`admin` 或 `user`。省略時列出兩種角色。
+  - `order`：依註冊時間排序，同一時間依 ID 排序。預設 `asc`（最早優先），可改為 `desc`。
+  - `page`：從 1 開始的正整數，預設 1。每頁最多 8 筆。
+- `AdminUsersResponse.users` 每筆只包含 `id`、`name`、`username`、`role` 和 `createdAt`。`counts.admin` 和 `counts.user` 是符合搜尋條件的各角色人數，不受角色篩選和分頁影響。清單和統計都排除分享連結訪客。
+
 ### Share link recovery
 
 Migration 029 adds nullable `trip_share_links.token` to retain new share URLs after a reload.

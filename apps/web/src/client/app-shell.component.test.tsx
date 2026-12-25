@@ -26,6 +26,7 @@ const trip: TripSummary = {
 };
 
 let tokenCreateResponse: Promise<Response> | undefined;
+let renameResponse: Promise<Response> | undefined;
 
 const selected: TripPayload = {
   balances: [],
@@ -64,6 +65,7 @@ function renderApp() {
 
 beforeEach(() => {
   tokenCreateResponse = undefined;
+  renameResponse = undefined;
   window.history.replaceState({}, "", "/?trip=trip_1");
   Object.defineProperty(window, "scrollY", {
     configurable: true,
@@ -78,7 +80,14 @@ beforeEach(() => {
       if (pathname === "/api/config") {
         return Response.json({ devLoginCredentials: null });
       }
+      if (pathname === "/api/me" && method === "PATCH" && renameResponse)
+        return renameResponse;
       if (pathname === "/api/me") return Response.json({ user: userAccount });
+      if (pathname === "/api/admin/users")
+        return Response.json({
+          counts: { admin: 1, user: 0 },
+          users: [{ ...userAccount, createdAt: "2026-05-01T12:00:00Z" }],
+        });
       if (pathname === "/api/trips") {
         return Response.json({ archivedTrips: [], trips: [trip] });
       }
@@ -165,6 +174,36 @@ test("account settings preserves expense drafts across history navigation", asyn
   expect(description).not.toBeVisible();
   expect(description).toHaveValue("保留這份草稿");
   expect(confirm).not.toHaveBeenCalled();
+});
+
+test("saving a username blocks directory navigation only until the update finishes", async () => {
+  let finish: (response: Response) => void = () => undefined;
+  renameResponse = new Promise<Response>((resolve) => {
+    finish = resolve;
+  });
+  window.history.replaceState({}, "", "/?trip=trip_1&account=settings");
+  const user = userEvent.setup();
+  const view = renderApp();
+  const username = await view.findByLabelText("使用者名稱");
+  await user.clear(username);
+  await user.type(username, "new_name");
+  await user.click(view.getByRole("button", { name: "儲存" }));
+  const trigger = view.getByRole("button", { name: "Alice 的帳號選單" });
+  await user.click(trigger);
+  expect(
+    await view.findByRole("menuitem", { name: "所有使用者" }),
+  ).toHaveAttribute("aria-disabled", "true");
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(view.queryByRole("menu")).toBeNull());
+  username.focus();
+  await act(async () =>
+    finish(Response.json({ user: { ...userAccount, username: "new_name" } })),
+  );
+  await waitFor(() => expect(username).not.toBeInTheDocument());
+  await waitFor(() => expect(trigger).toHaveFocus());
+  await user.keyboard("{ArrowDown}");
+  await user.click(await view.findByRole("menuitem", { name: "所有使用者" }));
+  expect(await view.findByRole("table", { name: "所有使用者" })).toBeVisible();
 });
 
 test("account settings blocks browser history during token creation", async () => {

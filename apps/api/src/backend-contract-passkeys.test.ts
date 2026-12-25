@@ -5,6 +5,10 @@ import {
   randomBytes,
   sign,
 } from "node:crypto";
+import {
+  type AdminUsersResponse,
+  adminUsersPageSize,
+} from "@narumitw/otter-contracts";
 import { cose, isoCBOR } from "@simplewebauthn/server/helpers";
 import { expect, test } from "vitest";
 import { http, register, sessionCookie } from "./backend-contract-helpers.js";
@@ -102,6 +106,46 @@ test("reserving a passkey username does not reserve the admin role", async () =>
     status: 201,
   });
   expect(signup).toMatchObject({ user: { username: "pending", role: "user" } });
+});
+
+test("the directory pages through passkey-only accounts in both registration orders", async () => {
+  const { baseUrl } = await backend();
+  const admin = await register(baseUrl, "admin");
+  const guest = http(baseUrl);
+  const path = "/api/auth/passkey/register";
+  const usernames = Array.from(
+    { length: adminUsersPageSize },
+    (_, i) => `member${adminUsersPageSize - i}`,
+  );
+  for (const username of usernames) {
+    const options = await guest.json<Ceremony>(`${path}/options`, {
+      method: "POST",
+      body: { username },
+    });
+    await guest.json(`${path}/verify`, {
+      method: "POST",
+      body: authenticator().registration(options),
+      status: 201,
+    });
+  }
+
+  const list = (query: string) =>
+    admin.json<AdminUsersResponse>(`/api/admin/users?${query}`);
+  const counts = { admin: 1, user: usernames.length };
+  const first = await list("page=1");
+  const second = await list("page=2&order=asc");
+  expect(first.counts).toEqual(counts);
+  expect(second.counts).toEqual(counts);
+  expect(first.users).toHaveLength(adminUsersPageSize);
+  expect(second.users).toHaveLength(1);
+  const all = [...first.users, ...second.users];
+  expect(all.map((user) => user.username)).toEqual(["admin", ...usernames]);
+  expect(await list("order=desc")).toEqual({
+    users: all.slice(1).reverse(),
+    counts,
+  });
+  expect(await list("role=user")).toEqual({ users: all.slice(1), counts });
+  expect(await list("role=user&page=2")).toEqual({ users: [], counts });
 });
 
 test("passkey signup and login consume each challenge once and keep the last login method", async () => {

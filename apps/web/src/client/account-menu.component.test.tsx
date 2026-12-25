@@ -22,13 +22,13 @@ beforeEach(() => {
 
 function renderMenu({
   accountSettingsActive = false,
-  onOpenAccountSettings = vi.fn(),
+  onOpenAccountSettings = vi.fn(() => true),
   onSignOut = vi.fn(),
   signOutDisabled = false,
   signingOut = false,
 }: {
   accountSettingsActive?: boolean;
-  onOpenAccountSettings?: () => void;
+  onOpenAccountSettings?: () => boolean;
   onSignOut?: () => Promise<void> | void;
   signOutDisabled?: boolean;
   signingOut?: boolean;
@@ -37,10 +37,10 @@ function renderMenu({
     <Theme>
       <I18nProvider initialLocale="zh-TW">
         <AccountMenu
-          accountSettingsActive={accountSettingsActive}
-          onOpenAccountSettings={onOpenAccountSettings}
+          accountPage={accountSettingsActive ? "settings" : null}
+          onOpenAccountPage={onOpenAccountSettings}
           onSignOut={onSignOut}
-          signOutDisabled={signOutDisabled}
+          accountActionsDisabled={signOutDisabled}
           signingOut={signingOut}
           user={account}
         />
@@ -51,7 +51,7 @@ function renderMenu({
 
 test("opens one account menu trigger with identity and account actions", async () => {
   const user = userEvent.setup();
-  const onOpenAccountSettings = vi.fn();
+  const onOpenAccountSettings = vi.fn(() => true);
   renderMenu({ onOpenAccountSettings });
 
   const trigger = screen.getByRole("button", {
@@ -72,11 +72,14 @@ test("opens one account menu trigger with identity and account actions", async (
     screen.getByRole("menuitem", { name: "語言 正體中文" }),
   ).toHaveAttribute("aria-haspopup", "dialog");
   expect(screen.getAllByRole("menuitem")).toHaveLength(3);
+  expect(screen.queryByRole("menuitem", { name: "所有使用者" })).toBeNull();
   expect(screen.queryByRole("menuitem", { name: "English" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "登出" })).toBeVisible();
 
   await user.click(screen.getByRole("menuitem", { name: "帳號設定" }));
-  await waitFor(() => expect(onOpenAccountSettings).toHaveBeenCalledOnce());
+  await waitFor(() =>
+    expect(onOpenAccountSettings).toHaveBeenCalledExactlyOnceWith("settings"),
+  );
 });
 
 test("marks account settings as the current page", async () => {

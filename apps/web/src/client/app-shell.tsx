@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { version } from "../../package.json";
 import { AccountMenu } from "./account-menu.js";
 import { AccountSettingsPage } from "./account-settings-page.js";
+import { AdminUsersPage } from "./admin-users-page.js";
 import { type AppBootstrap, fetchAppBootstrap } from "./app-bootstrap.js";
 import {
   AuthScreen,
@@ -34,9 +35,10 @@ import {
   supportsPasskeys,
 } from "./passkeys.js";
 import {
-  isAccountSettingsLocation,
-  withoutAccountSettingsLocation,
-  writeAccountSettingsLocation,
+  type AccountPage,
+  readAccountPage,
+  withoutAccountPage,
+  writeAccountPage,
 } from "./url-state.js";
 import { AuthenticatedWorkspace } from "./workspace/authenticated-workspace.js";
 import { ReadonlyWorkspace } from "./workspace/readonly-workspace.js";
@@ -95,13 +97,14 @@ export function AppShell() {
   const { locale, messages } = useI18n();
   const previousLocale = useRef(locale);
   const [offline, setOffline] = useState(!navigator.onLine);
-  const [accountSettingsOpen, setAccountSettingsOpen] = useState(() =>
-    isAccountSettingsLocation(new URL(getHistorySnapshot().url)),
+  const [accountPage, setAccountPage] = useState(() =>
+    readAccountPage(new URL(getHistorySnapshot().url)),
   );
   const [accountSettingsMutationActive, setAccountSettingsMutationActive] =
     useState(false);
+  const [updatingUsername, setUpdatingUsername] = useState(false);
   const accountButtonRef = useRef<HTMLButtonElement>(null);
-  const restoreAccountFocus = useRef(accountSettingsOpen);
+  const restoreAccountFocus = useRef(!!accountPage);
   const workspaceScrollPosition = useRef<number | null>(null);
   const [lastBootstrap, setLastBootstrap] = useState<AppBootstrap | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -117,9 +120,7 @@ export function AppShell() {
     previousLocale.current = locale;
     setAuthError({});
   }, [locale]);
-  const bootstrapLocation = withoutAccountSettingsLocation(
-    new URL(window.location.href),
-  );
+  const bootstrapLocation = withoutAccountPage(new URL(window.location.href));
   const bootstrapQueryKey = [
     "app-bootstrap",
     bootstrapLocation.pathname,
@@ -161,19 +162,19 @@ export function AppShell() {
   useEffect(() => {
     const sync = () => {
       const current = new URL(getHistorySnapshot().url);
-      const nextOpen = isAccountSettingsLocation(current);
-      setAccountSettingsOpen((currentOpen) => {
-        if (nextOpen && !currentOpen) {
+      const page = readAccountPage(current);
+      setAccountPage((previous) => {
+        if (page && !previous) {
           workspaceScrollPosition.current = window.scrollY;
         }
-        return nextOpen;
+        return page;
       });
     };
     const unsubscribe = subscribeHistory(sync);
     const unblock = blockHistory(
       (next) =>
         !accountSettingsMutationActive ||
-        isAccountSettingsLocation(new URL(next.url)),
+        readAccountPage(new URL(next.url)) === "settings",
     );
     return () => {
       unsubscribe();
@@ -192,7 +193,7 @@ export function AppShell() {
   }, [accountSettingsMutationActive]);
 
   useEffect(() => {
-    if (accountSettingsOpen) {
+    if (accountPage) {
       restoreAccountFocus.current = true;
       return;
     }
@@ -207,39 +208,37 @@ export function AppShell() {
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [accountSettingsOpen]);
+  }, [accountPage]);
 
-  function openAccountSettings() {
-    const current = new URL(window.location.href);
-    if (isAccountSettingsLocation(current)) return;
-    const opened = tryWriteHistoryLocation(
-      writeAccountSettingsLocation(current, true),
-      {
-        state: {
-          [accountSettingsHistoryStateKey]: true,
-          [accountSettingsSourceKey]: getHistorySnapshot().entry.key,
-        },
-      },
+  function openAccountPage(page: AccountPage) {
+    if (accountPage === page || accountSettingsMutationActive) return false;
+    const target = writeAccountPage(new URL(window.location.href), page);
+    // Both account pages share one history entry above the current workspace.
+    return tryWriteHistoryLocation(
+      target,
+      accountPage
+        ? { replace: true }
+        : {
+            state: {
+              [accountSettingsHistoryStateKey]: true,
+              [accountSettingsSourceKey]: getHistorySnapshot().entry.key,
+            },
+          },
     );
-    if (!opened) return;
-    workspaceScrollPosition.current = window.scrollY;
-    setAccountSettingsOpen(true);
   }
 
-  function closeAccountSettings() {
+  function closeAccountPage() {
     if (accountSettingsMutationActive) return;
-    const current = new URL(window.location.href);
-    if (
-      isAccountSettingsLocation(current) &&
-      isAccountSettingsHistoryEntry(window.history.state)
-    ) {
+    if (isAccountSettingsHistoryEntry(window.history.state)) {
       window.history.back();
       return;
     }
-    writeHistoryLocation(writeAccountSettingsLocation(current, false), {
-      replace: true,
-    });
-    setAccountSettingsOpen(false);
+    writeHistoryLocation(
+      writeAccountPage(new URL(window.location.href), null),
+      {
+        replace: true,
+      },
+    );
   }
 
   async function completeAuth(
@@ -318,10 +317,11 @@ export function AppShell() {
   }
 
   async function updateUsername(username: string) {
+    setUpdatingUsername(true);
     const response = await api<{ user: User }>("/api/me", {
       body: JSON.stringify({ username }),
       method: "PATCH",
-    });
+    }).finally(() => setUpdatingUsername(false));
     const updateBootstrap = (current: AppBootstrap | undefined) =>
       current
         ? {
@@ -351,7 +351,7 @@ export function AppShell() {
       await api<{ ok: true }>("/api/auth/logout", { method: "POST" });
       setSessionEnded(true);
       restoreAccountFocus.current = false;
-      setAccountSettingsOpen(false);
+      setAccountPage(null);
       queryClient.clear();
       writeHistoryLocation("/", { replace: true });
       await bootstrap.refetch();
@@ -413,22 +413,25 @@ export function AppShell() {
           bootstrap={appData}
           offline={offline}
           webMcpEnabled={
-            !sessionEnded && !accountSettingsOpen && authAction !== "logout"
+            !sessionEnded && !accountPage && authAction !== "logout"
           }
         />
       );
     body = (
       <>
-        {accountSettingsOpen ? (
+        {accountPage === "settings" ? (
           <AccountSettingsPage
             offline={offline}
-            onClose={closeAccountSettings}
+            onClose={closeAccountPage}
             onMutationChange={setAccountSettingsMutationActive}
             onUpdate={updateUsername}
             user={appData.user}
           />
         ) : null}
-        <div hidden={accountSettingsOpen}>{authenticatedBody}</div>
+        {accountPage === "users" ? (
+          <AdminUsersPage user={appData.user} onClose={closeAccountPage} />
+        ) : null}
+        <div hidden={!!accountPage}>{authenticatedBody}</div>
       </>
     );
   } else {
@@ -494,11 +497,12 @@ export function AppShell() {
             {appData?.user && !sessionEnded ? (
               <AccountMenu
                 ref={accountButtonRef}
-                accountSettingsActive={accountSettingsOpen}
-                onOpenAccountSettings={openAccountSettings}
+                accountPage={accountPage}
+                onOpenAccountPage={openAccountPage}
                 onSignOut={logout}
-                signOutDisabled={
+                accountActionsDisabled={
                   offline ||
+                  updatingUsername ||
                   accountSettingsMutationActive ||
                   authAction === "logout"
                 }

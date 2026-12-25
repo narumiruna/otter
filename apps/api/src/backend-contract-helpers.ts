@@ -46,13 +46,17 @@ export function sessionCookie(response: Response) {
   return cookie;
 }
 
-export async function register(baseUrl: string, username: string) {
+export async function register(
+  baseUrl: string,
+  username: string,
+  name?: string,
+) {
   const { data, response } = await api<UserResponse>(
     baseUrl,
     "/api/auth/register",
     {
       method: "POST",
-      body: JSON.stringify({ username, password: "password123" }),
+      body: JSON.stringify({ username, name, password: "password123" }),
     },
   );
   assert.equal(response.status, 201);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
+  type AdminUsersResponse,
   type DeviceAuthorization,
   type DeviceTokenResponse,
   parseVersionedTripPayload,
@@ -14,6 +15,7 @@ import {
   ledger,
   register,
   sessionCookie,
+  share,
 } from "./backend-contract-helpers.js";
 import { backend } from "./backend-fixture.js";
 import { api } from "./server-test-utils.js";
@@ -52,6 +54,90 @@ describe("account HTTP contract", () => {
       user: { ...later.data.user, username: "new_name", role: "user" },
     });
     expect(await browser.json("/api/me")).toEqual(renamed);
+  });
+
+  test("only admin browser sessions can list accounts, without guest or private fields", async () => {
+    const { baseUrl, owner, path } = await ledger();
+    const member = await register(baseUrl, "bob");
+    const bearer = await issueToken(owner);
+    const { guest } = await share(owner, path, "anyone-edit");
+    const directory = "/api/admin/users";
+    for (const headers of [
+      {},
+      bearer.headers,
+      guest.headers,
+      { ...owner.headers, ...bearer.headers },
+      { ...owner.headers, ...guest.headers },
+    ]) {
+      const { response } = await api(baseUrl, directory, { headers });
+      expect(response.status).toBe(401);
+      expect(response.headers.get("cache-control")).toContain("no-store");
+    }
+    await member.json(directory, { status: 403 });
+
+    const { data, response } = await api<AdminUsersResponse>(
+      baseUrl,
+      directory,
+      { headers: owner.headers },
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(data).toEqual({
+      counts: { admin: 1, user: 1 },
+      users: [owner.user, member.user].map((user) => ({
+        ...user,
+        createdAt: expect.stringMatching(
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
+        ),
+      })),
+    });
+  });
+
+  test("directory searches are literal and counts precede the role filter", async () => {
+    const { baseUrl } = await backend();
+    const admin = await register(baseUrl, "alice");
+    const member = await register(
+      baseUrl,
+      "bob_chen",
+      "Alice Évora 50% \\[*?]",
+    );
+    await register(baseUrl, "chris");
+    const list = (query: string) =>
+      admin.json<AdminUsersResponse>(`/api/admin/users?${query}`);
+
+    const matches = await list("search=+LiC+");
+    expect(matches.counts).toEqual({ admin: 1, user: 1 });
+    expect(matches.users).toMatchObject([admin.user, member.user]);
+    const [alice, bob] = matches.users;
+    expect(await list("search=lic&role=user")).toEqual({
+      users: [bob],
+      counts: matches.counts,
+    });
+    expect(await list("search=lic&role=admin")).toEqual({
+      users: [alice],
+      counts: matches.counts,
+    });
+    for (const text of [" @BOB_ ", "éVoRa", "%", "_", "\\", "[", "*", "?"]) {
+      expect(await list(`search=${encodeURIComponent(text)}`)).toEqual({
+        users: [bob],
+        counts: { admin: 0, user: 1 },
+      });
+    }
+    expect(await list("search=missing")).toEqual({
+      users: [],
+      counts: { admin: 0, user: 0 },
+    });
+    for (const query of [
+      "role=all",
+      "order=name",
+      "page=0",
+      "page=1.5",
+      "page=9007199254740991",
+      "search=%00",
+      `search=${"x".repeat(257)}`,
+    ]) {
+      await admin.json(`/api/admin/users?${query}`, { status: 400 });
+    }
   });
 
   test("one username claim wins; rename, login and logout preserve account identity", async () => {
