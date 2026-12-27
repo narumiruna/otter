@@ -3,21 +3,25 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { openE2eDatabase } from "../scripts/e2e-database.js";
-import { runMigrations } from "../scripts/migrate.js";
 
-const pool = vi.hoisted(() => ({ query: vi.fn(), end: vi.fn() }));
+const client = vi.hoisted(() => ({ query: vi.fn(), release: vi.fn() }));
+const endPool = vi.hoisted(() => vi.fn());
 vi.mock("pg", () => ({
   default: {
     Pool: class {
-      query = pool.query;
-      end = pool.end;
+      connect = async () => client;
+      end = endPool;
     },
   },
 }));
-vi.mock("../scripts/migrate.js", () => ({ runMigrations: vi.fn() }));
+function postgres(name: string, populated: boolean) {
+  client.query.mockImplementation(async (sql: string) => ({
+    rows: sql.includes("current_database()") ? [{ name, populated }] : [],
+  }));
+}
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
 });
 
 test("requires an explicit test database", async () => {
@@ -45,17 +49,25 @@ test.each([
   { name: "otter_test", populated: true },
   { name: "otter_e2e_copy", populated: false },
 ])("rejects $name (populated: $populated) before migration", async (row) => {
-  pool.query.mockResolvedValueOnce({ rows: [row] });
+  postgres(row.name, row.populated);
   await expect(
     openE2eDatabase("postgres://localhost/otter_test"),
   ).rejects.toThrow("empty PostgreSQL database");
-  expect(runMigrations).not.toHaveBeenCalled();
-  expect(pool.end).toHaveBeenCalled();
+  expect(client.query.mock.calls.map(([sql]) => sql)).toEqual([
+    expect.stringContaining("pg_advisory_lock("),
+    expect.stringContaining("current_database()"),
+    expect.stringContaining("pg_advisory_unlock("),
+  ]);
+  expect(client.release).toHaveBeenCalled();
+  expect(endPool).toHaveBeenCalled();
 });
 
 test.each(["otter_test", "otter_e2e"])("migrates empty %s", async (name) => {
-  pool.query.mockResolvedValueOnce({ rows: [{ name, populated: false }] });
+  postgres(name, false);
+  vi.spyOn(console, "log").mockImplementation(() => {});
   const db = await openE2eDatabase(`postgres://localhost/${name}`);
-  expect(runMigrations).toHaveBeenCalledWith(db);
+  expect(client.query.mock.calls[2][0]).toContain(
+    "CREATE TABLE IF NOT EXISTS schema_migrations",
+  );
   await db.end();
 });

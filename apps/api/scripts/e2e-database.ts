@@ -1,34 +1,29 @@
-import { existsSync } from "node:fs";
-import { sqlitePath } from "../src/database-url.js";
+import type { PoolClient } from "pg";
 import { openNodeDatabase } from "../src/node-database.js";
 import { runMigrations } from "./migrate.js";
 
+// Check the connected database under the migration lock, before the first write.
+async function requireEmptyTestDatabase(client: PoolClient) {
+  const { rows } = await client.query<{ name: string; populated: boolean }>(`
+    SELECT current_database() AS name, EXISTS (
+      SELECT FROM pg_catalog.pg_tables
+      WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+    ) AS populated
+  `);
+  const database = rows[0];
+  if (!database || !/_(test|e2e)$/.test(database.name) || database.populated)
+    throw new Error(
+      "E2E requires an empty PostgreSQL database ending in _test or _e2e",
+    );
+}
+
 export async function openE2eDatabase(url: string | undefined) {
   if (!url) throw new Error("Set DATABASE_URL to a fresh E2E database");
-
-  // openNodeDatabase migrates SQLite immediately, but only creates a pool for PostgreSQL.
-  const file = sqlitePath(url);
-  if (file && existsSync(file))
-    throw new Error("E2E requires a new SQLite file, not an existing database");
-
-  const pool = await openNodeDatabase(url);
+  const pool = await openNodeDatabase(url, { createSqliteOnly: true });
   if (pool.dialect) return pool;
 
   try {
-    // Check the actual database, not the name in a connection string.
-    const { rows } = await pool.query<{ name: string; populated: boolean }>(`
-      SELECT current_database() AS name, EXISTS (
-        SELECT FROM pg_catalog.pg_tables
-        WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
-      ) AS populated
-    `);
-    const database = rows[0];
-    if (!database || !/_(test|e2e)$/.test(database.name) || database.populated)
-      throw new Error(
-        "E2E requires an empty PostgreSQL database ending in _test or _e2e",
-      );
-
-    await runMigrations(pool);
+    await runMigrations(pool, { beforeMigrate: requireEmptyTestDatabase });
     return pool;
   } catch (error) {
     await pool.end();

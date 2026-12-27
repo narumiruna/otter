@@ -86,7 +86,7 @@ E2E tests 驗證主要流程、responsive reflow、dialog focus 與 axe accessib
 
 - Vite 使用 `127.0.0.1:18463`，Node API 或 Miniflare 使用 `127.0.0.1:18464`。若 port 已被占用，測試會停止。可用 `OTTER_E2E_WEB_PORT` 和 `OTTER_E2E_API_PORT` 指定不同的可用 port。
 - Node 測試入口 `apps/api/scripts/serve-e2e.ts` 會先檢查 `DATABASE_URL`，再執行 migrations 並建立測試帳號與帳本。每次執行都要提供全新的測試資料庫，**不要先執行 `npm run migrate`**。
-  - PostgreSQL：先建立空資料庫，名稱須以 `_test` 或 `_e2e` 結尾。若已有非系統資料表，測試會停止。
+  - PostgreSQL：先建立空資料庫，名稱須以 `_test` 或 `_e2e` 結尾。測試伺服器取得 migration lock 後才檢查資料庫。若已有非系統資料表，測試會停止。並行測試須使用不同的資料庫。
   - SQLite：指定新檔案的絕對路徑。若檔案已存在，測試會停止。
 - Worker 使用 `test:serve-worker` 與 Miniflare 暫存資料。介面測試（`--config playwright.interface.config.ts`）不啟動 API，也不會將請求轉送到其他 API。
 - 測試入口會注入 Visa fixtures，不得用於部署。不要為了執行測試而清空共用或正式資料庫。

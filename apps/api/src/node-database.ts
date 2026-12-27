@@ -10,11 +10,12 @@ export type NodeDatabase =
 
 export async function openNodeDatabase(
   url = process.env.DATABASE_URL,
+  { createSqliteOnly = false } = {},
 ): Promise<NodeDatabase> {
   if (!url) throw new Error("DATABASE_URL is required");
   const path = sqlitePath(url);
   if (!path) return new pg.Pool({ connectionString: url });
-  const file = openSqlite(path);
+  const file = openSqlite(path, { createOnly: createSqliteOnly });
   try {
     migrateSqlite(file);
   } catch (error) {

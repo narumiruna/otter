@@ -22,6 +22,7 @@ type Migration = {
 };
 
 type MigrationOptions = {
+  beforeMigrate?: (client: PoolClient) => Promise<void>;
   logger?: Logger;
   migrationsDir?: string;
 };
@@ -40,6 +41,7 @@ export async function runMigrations(
   try {
     await client.query("SELECT pg_advisory_lock($1, $2)", lockKey);
     locked = true;
+    await options.beforeMigrate?.(client);
     await ensureMigrationTable(client);
     const applied = await appliedVersions(client);
 
