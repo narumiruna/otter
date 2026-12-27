@@ -3,7 +3,7 @@
 import type { AdminUsersResponse, User } from "@narumitw/otter-contracts";
 import { Theme } from "@radix-ui/themes";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
 import { AdminUsersPage } from "./admin-users-page.js";
@@ -104,6 +104,8 @@ test("returns to the last available page when a username no longer matches", asy
     .mockResolvedValueOnce(response(members, remaining));
   const user = openDirectory(fetch);
   await screen.findByText("@alice");
+  const heading = screen.getByRole("heading", { name: "All users" });
+  await waitFor(() => expect(heading).toHaveFocus());
   await user.type(screen.getByRole("searchbox"), "bob");
   await screen.findByRole("button", { name: "User 9" });
   await user.click(screen.getByRole("button", { name: "Next page" }));

@@ -82,21 +82,26 @@ node --import tsx scripts/smoke-cli.ts sqlite
 node --import tsx scripts/smoke-cli.ts worker
 ```
 
-E2E tests 驗證主要流程、responsive reflow、dialog focus 與 axe accessibility。先停止占用 17463、17464 的開發服務。Playwright 在 Node 使用 `apps/api/scripts/serve-e2e.ts` 和已遷移的隔離 DB，在 Worker 使用 `test:serve-worker` 和 Miniflare。測試入口注入 Visa fixtures，不得用於部署。以下依序驗證三個目標：
+E2E tests 驗證主要流程、responsive reflow、dialog focus 與 axe accessibility。Playwright 只使用自己啟動的本機服務。Docker 或開發服務可以繼續使用 17463、17464。
+
+- Vite 使用 `127.0.0.1:18463`，Node API 或 Miniflare 使用 `127.0.0.1:18464`。若 port 已被占用，測試會停止。可用 `OTTER_E2E_WEB_PORT` 和 `OTTER_E2E_API_PORT` 指定不同的可用 port。
+- Node 測試入口 `apps/api/scripts/serve-e2e.ts` 會先檢查 `DATABASE_URL`，再執行 migrations 並建立測試帳號與帳本。每次執行都要提供全新的測試資料庫，**不要先執行 `npm run migrate`**。
+  - PostgreSQL：先建立空資料庫，名稱須以 `_test` 或 `_e2e` 結尾。測試伺服器取得 migration lock 後才檢查資料庫。若已有非系統資料表，測試會停止。並行測試須使用不同的資料庫。
+  - SQLite：指定新檔案的絕對路徑。若檔案已存在，測試會停止。
+- Worker 使用 `test:serve-worker` 與 Miniflare 暫存資料。介面測試（`--config playwright.interface.config.ts`）不啟動 API，也不會將請求轉送到其他 API。
+- 測試入口會注入 Visa fixtures，不得用於部署。不要為了執行測試而清空共用或正式資料庫。
 
 ```bash
 npx playwright install chromium
-DATABASE_URL=postgres://user:pass@localhost:5432/otter_e2e npm run migrate
-DATABASE_URL=postgres://user:pass@localhost:5432/otter_e2e npm run test:e2e
+DATABASE_URL=postgres://user:pass@localhost:5432/otter_e2e npm run test:e2e -- --workers=1
 
 directory="$(mktemp -d "$HOME/otter-e2e.XXXXXX")"
-DATABASE_URL="sqlite://$directory/otter.sqlite" npm run migrate
 DATABASE_URL="sqlite://$directory/otter.sqlite" npm run test:e2e -- --workers=1
 
 OTTER_E2E_WORKER=1 npm run test:e2e -- --workers=1
 ```
 
-Use a new, isolated database for each full E2E run. Existing workflow tests add rows to development fixtures; a second run against the same database can fail on counts and duplicate descriptions. Do not reset a shared or production database for tests. CI runs the complete browser suite with one worker to reduce CPU contention during accessibility checks. If a local multi-worker run hits browser timing limits, rerun the complete suite with `npm run test:e2e -- --workers=1` and record both outcomes. Do not relax assertions or timeouts.
+CI 使用單一 worker，以減少 accessibility 測試的 CPU 競爭。若本機多 worker 執行逾時，請換用新的測試資料庫並以 `npm run test:e2e -- --workers=1` 重跑完整套件。記錄兩次結果，不要放寬斷言或延長逾時限制。
 
 查看 migration runner 選項：
 
@@ -110,7 +115,7 @@ npm run migrate -- --help
 
 `apps/web/src/client/i18n/locales.ts` is the single language registry. Each entry needs a complete typed catalog in `messages.ts`; derive tests from `languageOptions`. Use `CatalogShape<typeof zhTW>` and translate every composed source key, including feature modules. Do not spread another language into a catalog to hide missing keys. Preserve each interpolation parameter and message type. Use `pluralForm` with the catalog locale for grammatical count forms; keep all parameters in each branch.
 
-Run `npm test --workspace @narumitw/otter-web -- src/client/i18n/messages.test.ts`, `npm run test:components`, and `npm run test:e2e -- localization.spec.ts` after a catalog change. The catalog test also checks populated plural branches and rejects deliberately invalid catalogs. The browser suite checks native language labels, preference persistence, localized errors, keyboard access, reflow, and accessibility. Use a migrated test database and Chromium for the full browser command. The mocked localization suite can also run with `--config playwright.interface.config.ts` in the web workspace without PostgreSQL.
+Run `npm test --workspace @narumitw/otter-web -- src/client/i18n/messages.test.ts`, `npm run test:components`, and `npm run test:e2e -- localization.spec.ts` after a catalog change. The catalog test also checks populated plural branches and rejects deliberately invalid catalogs. The browser suite checks native language labels, preference persistence, localized errors, keyboard access, reflow, and accessibility. Use a fresh test database and Chromium for the full browser command. The mocked localization suite can also run with `--config playwright.interface.config.ts` in the web workspace without PostgreSQL.
 
 Keep data and input formats unchanged when a user changes the language. Do not translate user-entered names, descriptions, CSV headers, or backup keys. Review financial directions and destructive actions with a fluent user before release. See [Browser localization](localization.md) for editorial choices and review status.
 
@@ -124,10 +129,10 @@ otter 在登入並載入群組後，若瀏覽器支援 `document.modelContext`�
 
 WebMCP 尚屬試驗功能，Chrome 官方文件列為 [origin trial](https://developer.chrome.com/docs/ai/webmcp)；部署時需要 HTTPS、有效 trial 設定和未停用 `tools` Permissions Policy／origin isolation。未支援的瀏覽器不受影響。Playwright 1.64 使用 Chrome for Testing 156.0.8078.4。以 `--enable-features=WebMCP,WebMCPTesting --enable-webmcp-testing` 啟用原生 WebMCP 測試 API；`executeTool` 的輸入必須是物件 `{}`，JSON 字串 `"{}"` 會被拒絕。E2E 測試使用物件輸入，應隨 Chrome 更新複查。
 
-在遷移後的 PostgreSQL 上，以 Playwright 原生 WebMCP API 驗證登入、兩個查詢、群組切換、分享頁、裝置頁與登出（不支援時測試會失敗而非假通過）：
+在全新的 PostgreSQL 測試資料庫上，以 Playwright 原生 WebMCP API 驗證登入、兩個查詢、群組切換、分享頁、裝置頁與登出（不支援時測試會失敗而非假通過）：
 
 ```bash
-DATABASE_URL=postgres://user:pass@localhost:5432/otter npm run test:e2e -- --grep WebMCP
+DATABASE_URL=postgres://user:pass@localhost:5432/webmcp_e2e npm run test:e2e -- --grep WebMCP
 ```
 
 若有安全或相容性問題，移除 `AuthenticatedWorkspace` 中的 `WebMcpTools` 註冊元件並重新部署，即可停用；無資料庫變更或資料回復需求。正式上線前應確認目標 Chrome 版本與 origin trial 狀態。

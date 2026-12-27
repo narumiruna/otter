@@ -2,17 +2,15 @@
 // This command is not an application entry point for deployments.
 import { serve } from "@hono/node-server";
 import { e2eRate } from "../src/fixture-rate.js";
-import { openNodeDatabase } from "../src/node-database.js";
 import { createApp } from "../src/server.js";
 import {
   developmentAdminCredentials,
   ensureDevelopmentAdmin,
   ensureDevelopmentFixtures,
 } from "../src/server-dev.js";
-import { runMigrations } from "./migrate.js";
+import { openE2eDatabase } from "./e2e-database.js";
 
-const pool = await openNodeDatabase();
-if (!pool.dialect) await runMigrations(pool);
+const pool = await openE2eDatabase(process.env.DATABASE_URL);
 const credentials = developmentAdminCredentials(process.env);
 if (credentials)
   await ensureDevelopmentFixtures(
@@ -29,7 +27,7 @@ const server = serve(
   {
     fetch: app.fetch,
     hostname: "127.0.0.1",
-    port: Number(process.env.PORT ?? 17464),
+    port: Number(process.env.PORT ?? 18464),
   },
   () =>
     console.log("E2E API ready; Visa fixtures only, no external rate requests"),

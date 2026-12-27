@@ -6,7 +6,11 @@ import { startLocalWorker } from "./local.js";
 
 const directory = await mkdtemp(join(tmpdir(), "otter-worker-e2e-"));
 try {
-  const worker = await startLocalWorker({ directory, e2e: true, port: 17464 });
+  const worker = await startLocalWorker({
+    directory,
+    e2e: true,
+    port: Number(process.env.PORT ?? 18464),
+  });
   try {
     console.log(`Worker E2E server ready at ${await worker.ready}`);
     await new Promise<void>((stop) => {

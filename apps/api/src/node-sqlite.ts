@@ -49,11 +49,15 @@ function schemaVersion(db: DatabaseSync): number {
   return version;
 }
 
-export function openSqlite(path: string): DatabaseSync {
+export function openSqlite(
+  path: string,
+  { createOnly = false } = {},
+): DatabaseSync {
   validateSqlitePath(path);
   accessSync(dirname(path), constants.W_OK | constants.X_OK);
   const existing = lstatSync(path, { throwIfNoEntry: false });
   if (existing) {
+    if (createOnly) throw new Error("Expected a new SQLite file");
     if (!existing.isFile() || !existing.size)
       throw new Error("Invalid SQLite database file");
     // Respect a read-only snapshot even when the process can bypass file modes.
