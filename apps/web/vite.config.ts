@@ -19,10 +19,12 @@ export default defineConfig({
   },
   server: {
     allowedHosts: ["otter.narumi.dev"],
-    proxy: {
-      "/api": apiProxy,
-      "/mcp": apiProxy,
-    },
+    proxy: apiProxy.target
+      ? {
+          "/api": apiProxy,
+          "/mcp": apiProxy,
+        }
+      : undefined,
   },
   build: {
     outDir: "dist",

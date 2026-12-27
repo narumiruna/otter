@@ -98,10 +98,10 @@ npm run check
 npm run test:components
 npm run migrate
 npm test
-npm run test:e2e -- --workers=1
+DATABASE_URL=postgres://user:pass@localhost:5432/visa_e2e npm run test:e2e -- --workers=1
 ```
 
-Use a fresh isolated database for each full browser run. Set `DATABASE_URL` before the database-backed commands. Chromium must be installed. Do not treat skipped database tests as a pass.
+Set `DATABASE_URL` for the migration and API tests. For each browser run, create a separate empty PostgreSQL database with a name that ends in `_test` or `_e2e`. The E2E server applies migrations. Install Chromium first. Do not treat skipped database tests as a pass.
 
 - `server.visa-rate-cutover.test.ts` verifies the missing-baseline stop, approved import, unchanged history, fixed balances, SQL guards, and migration reruns.
 - `server.expense-exchange-rate.test.ts` verifies dated base snapshots, manual overrides, history, bridges, backup versions, provider failures, and unsafe conversions.

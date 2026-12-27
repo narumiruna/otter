@@ -39,6 +39,6 @@ A ResizeObserver measures the visible bar. The app uses its height for desktop c
 
 ## Checks
 
-Run `npm run check` and the interface browser suites with `npm run test:e2e -- --config playwright.interface.config.ts`. The interface suites use API mocks and need Chromium but not PostgreSQL. Real API workflow suites need a fresh, migrated disposable database because some assertions use the initial development seed. Do not use an application database. Complete package builds before concurrent browser runs; Vite can reload pages when shared package output changes.
+Run `npm run check` and the interface browser suites with `npm run test:e2e -- --config playwright.interface.config.ts`. The interface suites use API mocks and need Chromium but not PostgreSQL. Real API workflow suites need a [new test database](development.md). The test server applies migrations and adds the initial development data. Do not use an application database. Complete package builds before concurrent browser runs; Vite can reload pages when shared package output changes.
 
 Browser coverage includes history in both directions, multiple-entry traversal, direct URLs, reload, dirty drafts, save failures and conflicts, pending saves, list restoration, account settings, breakpoint boundaries, ultrawide alignment, translated errors, text scaling, safe areas, and print.
