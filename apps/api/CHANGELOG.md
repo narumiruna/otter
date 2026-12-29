@@ -1,5 +1,11 @@
 # @narumitw/otter-api
 
+## 0.6.1
+
+### Patch Changes
+
+- [#176](https://github.com/narumiruna/otter/pull/176) [`c4ef9fa`](https://github.com/narumiruna/otter/commit/c4ef9fa1e370acf3adf5ee329e78c91ab3648012) Thanks [@narumiruna](https://github.com/narumiruna)! - Support a single custom domain for Worker deployments and verify the active deployment at that domain.
+
 ## 0.6.0
 
 ### Minor Changes
