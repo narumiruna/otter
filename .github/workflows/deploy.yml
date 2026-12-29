@@ -59,11 +59,21 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
         run: |
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]] || { echo 'Invalid CLOUDFLARE_ACCOUNT_ID' >&2; exit 1; }
           [[ "$CLOUDFLARE_API_TOKEN" =~ ^[^[:space:]]+$ ]] || { echo 'Missing or invalid CLOUDFLARE_API_TOKEN' >&2; exit 1; }
+          secret_args=()
+          if [[ -n "${ENCRYPTION_KEY:-}" ]]; then
+            [[ "$ENCRYPTION_KEY" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'ENCRYPTION_KEY must contain exactly 64 hexadecimal characters' >&2; exit 1; }
+            secrets_file=$(mktemp "${RUNNER_TEMP:?}/otter-secrets.XXXXXXXXXX")
+            trap 'rm -f -- "$secrets_file"' EXIT
+            printf '{"ENCRYPTION_KEY":"%s"}\n' "$ENCRYPTION_KEY" > "$secrets_file"
+            secret_args=(--secrets-file "$secrets_file")
+          fi
+          unset ENCRYPTION_KEY
           echo "Deploying $GITHUB_SHA as $DEPLOY_TAG"
-          ../../node_modules/.bin/cf deploy --prebuilt --no-provision --tag "$DEPLOY_TAG" --message "$GITHUB_SHA"
+          ../../node_modules/.bin/cf deploy --prebuilt --no-provision --tag "$DEPLOY_TAG" --message "$GITHUB_SHA" "${secret_args[@]}"
       - name: Verify the live deployment without writing data
         timeout-minutes: 2
         run: node scripts/smoke-worker.ts

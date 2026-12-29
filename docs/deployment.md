@@ -169,7 +169,7 @@ chmod 600 .env.production
 
 Apply `025_user_ai_settings.sql` and `026_user_ai_credentials.sql` before deploying the AI account backend. No model requests are made. API-key login saves a key locally; it does not verify the key with the provider. Pending logins expire after 10 minutes. A restart or eviction of `AccountRegistry` can interrupt them. Run one self-hosted API instance. See [AI settings](ai-settings.md) for the login API, provider restrictions, key generation, and cancellation.
 
-For a new installation, generate `ENCRYPTION_KEY` once with `openssl rand -hex 32`, save it in protected durable storage, and supply the same 64-character hex value at every deployment. Compose forwards this optional host variable. Do not generate a key during startup. There is no plaintext or temporary-key fallback. For GitHub Deploy, set the optional `ENCRYPTION_KEY` as a Worker Secret in Cloudflare. Do not use the old server's key for a new site. The workflow does not read or replace this secret. An absent key disables new connections but does not stop the application.
+For a new installation, generate `ENCRYPTION_KEY` once with `openssl rand -hex 32`, save it in protected durable storage, and supply the same 64-character hex value at every deployment. Compose forwards this optional host variable. Do not generate a key during startup. There is no plaintext or temporary-key fallback. For [GitHub Deploy](#github-deploy-workflow), set the optional `ENCRYPTION_KEY` in the GitHub `production` environment. Deploy sends it to Cloudflare as a Worker Secret. If GitHub supplies no value, Deploy keeps the existing Worker Secret. Without a key on the Worker, Otter cannot add AI connections.
 
 If an existing installation uses Base64, convert the same 32 key bytes to hex before deploying this version. Keep existing hex keys unchanged. This changes only the encoding, not the key or stored credentials. For rollback to the previous API, encode the same bytes as Base64 again. See [Upgrade from Base64](ai-settings.md#upgrade-from-base64).
 
@@ -284,7 +284,9 @@ Migration 中途失敗由 runner transaction rollback。新版若已接受寫入
 1. 在同一個 Cloudflare 帳號確認 `narumi.dev` zone 已啟用、`otter` R2 bucket 已存在且不公開，並核對 Worker 及兩個 DO namespaces。保留原 DNS 和 Tunnel 設定供回復。已有 CNAME 的 hostname 無法直接綁定 Custom Domain。
 2. 先在 GitHub 設定 `production` environment。只允許 `main` 與 `@narumitw/otter-web@*` tags，限制可建立與更新這些 refs 的人，設定必要審核者。若無法保護 environment，切換前不要提供發布憑證。檢查有無排隊中的舊部署。只停止舊站不能阻止舊作業重啟 Compose。
 3. 在該 environment 設定 `CLOUDFLARE_ACCOUNT_ID`（32 位十六進位）與 `CLOUDFLARE_API_TOKEN` secrets。不要設為所有 jobs 都可讀取的 repository secrets。依 [Cloudflare 權限](https://developers.cloudflare.com/workers/authorization/workers/) 限制帳號與 zone；需要發布 Worker 的權限，變更網域另需 `narumi.dev` 的 `Workers Routes Write`。若尚未建立 Worker，先確認有建立權限。
-4. 若使用 AI，依 [AI 設定](ai-settings.md#encryption-key) 在 Cloudflare 設定新站專用的 `ENCRYPTION_KEY` Worker Secret。不要把舊站的 PostgreSQL、proxy 或 AI 設定傳給 Deploy。
+4. 若使用 AI，在 GitHub 的 `production` environment 設定選填的 `ENCRYPTION_KEY`（[64 個十六進位字元](ai-settings.md#encryption-key)）。不必再到 Cloudflare 手動設定。
+   - 新站使用專用金鑰。若 Worker 已有 AI 連線，必須使用原本的金鑰；更換金鑰不會重新加密既有憑證。
+   - 發布前先檢查同名的 repository 和 organization secrets。若 environment 未設定，GitHub 可能提供舊站的同名金鑰，覆寫 Worker Secret。請先在 `production` 指定正確的值。
 
 ### 首次切換：全新開站
 
@@ -299,6 +301,7 @@ Migration 中途失敗由 runner transaction rollback。新版若已接受寫入
 - Push `@narumitw/otter-web@*` tag 會使用該 commit 的 workflow。只有含新版 Deploy 的 commit 才會發布到 Cloudflare；亦可從 `main` 手動執行。一般 `main` push、刪除 tag 或其他 package tag 不會發布。[Changesets Release](releasing.md) 用 `PAT_TOKEN` 推送 tag；`GITHUB_TOKEN` 建立的 tag 不會觸發另一個 workflow。
   - 切換前的 Web tag 可能觸發舊 workflow，無須經過 `production` 核准就能在 self-hosted runner 重啟 Compose。在管理者確認舊部署無法執行前，不得[補推歷史 Web tag](releasing.md#historical-tag-recovery) 或重跑舊作業。
 - Deploy 在 Node.js 26 執行 `npm ci` 並建置共用套件與 Web，再於 `apps/api` 用專案內的 `cf build --mode production` 和 `cf deploy --prebuilt --dry-run --no-provision` 檢查。只有最後的 `cf deploy --prebuilt --no-provision` 上傳步驟取得 Cloudflare 憑證，使用同一份 Build Output。保留 Worker、DO 與 R2，不重新初始化帳號或執行 Node migrations。
+  - 只有上傳步驟會讀取 `ENCRYPTION_KEY`。非空值須通過格式檢查，否則停止發布。Deploy 透過 `--secrets-file` 將金鑰和該版本一起上傳，上傳成功或失敗都會刪除暫存檔。若 GitHub 未提供值，則保留現有 Worker Secret，不會刪除或重設金鑰。
 - 在 Actions log 核對 commit SHA、Worker version ID 和部署標記 `otter-<run_id>-<run_attempt>`。`scripts/smoke-worker.ts` 不帶登入憑證，只送出 HTTPS GET，不跟隨重新導向。最多檢查 6 次，每次共用 10 秒期限，間隔 5 秒。
   - `/api/config` 必須是正式設定的 JSON，`devLoginCredentials` 為 `null`，且 `X-Otter-Deployment` 與本次標記相同。這個 header 來自 [Worker version metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/)，不適用於未加標記的手動 `just deploy`。
   - `/`、`/device` 須提供 Otter SPA；`/api/not-found` 須回傳 JSON 404；`/mcp` 須回傳 401 和 Bearer challenge。不得用會建立帳號或上傳收據的測試檢查正式站。

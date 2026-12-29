@@ -2,7 +2,9 @@ import { spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempDisposableSync,
+  readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +23,7 @@ const job = workflow.jobs.deploy;
 const [build, upload] = job.steps.slice(5);
 const account = "ab".repeat(16);
 const token = "fixture-token";
+const key = "aB39".repeat(16);
 const tag = "otter-42-1";
 const sha = "cd".repeat(20);
 const domain = "otter.narumi.dev";
@@ -49,7 +52,7 @@ test("only main dispatches and live Web tags deploy to the protected environment
     "github.event_name == 'push' && !github.event.deleted",
   );
   expect(source).not.toMatch(
-    /self-hosted|docker|POSTGRES|DATABASE_URL|ENCRYPTION_KEY|TRUST_PROXY|--force|undeploy|continue-on-error/i,
+    /self-hosted|docker|POSTGRES|DATABASE_URL|TRUST_PROXY|--force|undeploy|continue-on-error/i,
   );
   expect(job.steps).toMatchObject([
     {
@@ -71,8 +74,9 @@ test("only main dispatches and live Web tags deploy to the protected environment
   expect(upload.env).toEqual({
     CLOUDFLARE_ACCOUNT_ID: `\${{ secrets.CLOUDFLARE_ACCOUNT_ID }}`,
     CLOUDFLARE_API_TOKEN: `\${{ secrets.CLOUDFLARE_API_TOKEN }}`,
+    ENCRYPTION_KEY: `\${{ secrets.ENCRYPTION_KEY }}`,
   });
-  expect(source.match(/secrets\./g)).toHaveLength(2);
+  expect(source.match(/\$\{\{[^}]*\bsecrets\b/gi)).toHaveLength(3);
 });
 
 // Execute the workflow's actual Bash steps against a disposable cf binary.
@@ -80,6 +84,8 @@ function run(overrides: NodeJS.ProcessEnv = {}) {
   using root = mkdtempDisposableSync(join(tmpdir(), "otter-deploy-"));
   const cwd = join(root.path, "apps/api");
   const bin = join(root.path, "node_modules/.bin");
+  const runnerTemp = join(root.path, "runner temp");
+  mkdirSync(runnerTemp);
   mkdirSync(cwd, { recursive: true });
   mkdirSync(bin, { recursive: true });
   writeFileSync(
@@ -87,6 +93,7 @@ function run(overrides: NodeJS.ProcessEnv = {}) {
     `#!/bin/bash
 set -eu
 echo "$*" >> calls
+[[ -z "\${ENCRYPTION_KEY:-}" ]]
 if [[ "$1" == build ]]; then
   [[ -z "$CLOUDFLARE_API_TOKEN$CLOUDFLARE_ACCOUNT_ID" ]]
   mkdir -p .cloudflare/output/v1/workers/default
@@ -97,6 +104,11 @@ elif [[ "$*" == *--dry-run* ]]; then
   exit "$DRY_RUN_STATUS"
 fi
 [[ -n "$CLOUDFLARE_API_TOKEN" && -n "$CLOUDFLARE_ACCOUNT_ID" ]]
+if [[ "$*" == *--secrets-file* ]]; then
+  file=\${!#}
+  [[ "$file" == "$RUNNER_TEMP/"* ]]
+  cp -p "$file" received.json
+fi
 exit "$UPLOAD_STATUS"
 `,
     { mode: 0o700 },
@@ -130,6 +142,9 @@ exit "$UPLOAD_STATUS"
           UPLOAD_STATUS: "0",
           CONFIG: JSON.stringify(config),
           ...overrides,
+          RUNNER_TEMP: runnerTemp,
+          ENCRYPTION_KEY:
+            step === upload ? (overrides.ENCRYPTION_KEY ?? "") : "",
           CLOUDFLARE_ACCOUNT_ID:
             step === upload ? (overrides.CLOUDFLARE_ACCOUNT_ID ?? account) : "",
           CLOUDFLARE_API_TOKEN:
@@ -138,13 +153,25 @@ exit "$UPLOAD_STATUS"
       },
     );
     expect(result.error).toBeUndefined();
-    expect(result.stdout + result.stderr).not.toContain(token);
-    expect(result.stdout + result.stderr).not.toContain(account);
-    if (result.status !== 0 || step === upload)
-      return {
-        status: result.status,
-        calls: readFileSync(join(cwd, "calls"), "utf8").trim().split("\n"),
-      };
+    const output = result.stdout + result.stderr;
+    expect(output).not.toContain(token);
+    expect(output).not.toContain(account);
+    const calls = readFileSync(join(cwd, "calls"), "utf8");
+    if (overrides.ENCRYPTION_KEY) {
+      expect(output).not.toContain(overrides.ENCRYPTION_KEY);
+      expect(calls).not.toContain(overrides.ENCRYPTION_KEY);
+    }
+    expect(readdirSync(runnerTemp)).toEqual([]);
+    if (result.status !== 0 || step === upload) {
+      if (calls.includes("--secrets-file")) {
+        const received = join(cwd, "received.json");
+        expect(statSync(received).mode & 0o777).toBe(0o600);
+        expect(JSON.parse(readFileSync(received, "utf8"))).toEqual({
+          ENCRYPTION_KEY: overrides.ENCRYPTION_KEY,
+        });
+      }
+      return { status: result.status, calls: calls.trim().split("\n") };
+    }
   }
   throw new Error("No upload step");
 }
@@ -160,6 +187,22 @@ test("the same build is checked and uploaded, and upload errors propagate", () =
   expect(run({ BUILD_STATUS: "8" })).toEqual({ status: 8, calls: [buildCall] });
 });
 
+test.each([0, 7])(
+  "uploads only the AI key in a private file and deletes it on exit %i",
+  (status) => {
+    expect(run({ ENCRYPTION_KEY: key, UPLOAD_STATUS: String(status) })).toEqual(
+      {
+        status,
+        calls: [
+          buildCall,
+          dryRun,
+          expect.stringMatching(`^${deploy} --secrets-file .+$`),
+        ],
+      },
+    );
+  },
+);
+
 test.each([
   { DRY_RUN_STATUS: "1" },
   { OTTER_WORKER_DOMAIN: "wrong.example.org" },
@@ -168,6 +211,9 @@ test.each([
   { CLOUDFLARE_ACCOUNT_ID: "invalid" },
   { CLOUDFLARE_API_TOKEN: "" },
   { CLOUDFLARE_API_TOKEN: "  " },
+  { ENCRYPTION_KEY: key.slice(1) },
+  { ENCRYPTION_KEY: `x${key.slice(1)}` },
+  { ENCRYPTION_KEY: `${key}\n` },
 ])(
   "does not upload after failed preflight or invalid configuration: %j",
   (overrides) => {
