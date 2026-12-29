@@ -33,7 +33,7 @@ A push to `main` runs `.github/workflows/publish.yml`.
 2. After that PR is merged, the publish path runs `npm run release`, including the full `npm run check`.
 3. Before publication, the tag guard checks all current workspace package versions against the first parent of the release commit and the remote tags.
    - A new package version can receive a tag at the release commit.
-   - A missing tag for an unchanged version stops publication. Recover that historical tag at its original release commit first.
+   - A missing tag for an unchanged version stops publication. Follow [Historical tag recovery](#historical-tag-recovery) before retrying.
    - An existing new-version tag at another commit stops publication. The workflow does not move tags.
 4. Changesets publishes eligible npm packages and creates local package tags.
 5. The publish adapter reads CLI v3's JSONL report through `CHANGESETS_OUTPUT`. It checks the reported package names and tags, checks local tag targets, and emits the legacy `New tag:` lines that `changesets/action@v1` expects.
@@ -46,9 +46,9 @@ The adapter preserves a nonzero publish exit code, including partial publication
 
 ## Deployment targets
 
-A push of a Web tag (`@narumitw/otter-web@*`) starts [Deploy](deployment.md#github-deploy-workflow) for the tagged commit. A maintainer can also run Deploy from `main`. The job uses the GitHub `production` environment and deploys the Worker and Web assets to `https://otter.narumi.dev`. A push to `main` alone and other package tags do not start Deploy.
+A Web tag push (`@narumitw/otter-web@*`) uses the workflow in the tagged commit. Only commits with the [Cloudflare Deploy workflow](deployment.md#github-deploy-workflow) use the GitHub `production` environment to deploy the Worker and Web assets to `https://otter.narumi.dev`. A maintainer can also run this workflow from `main`. A push to `main` alone and other package tags do not start Deploy.
 
-Deploy does not update Compose or stop the old server. The first launch uses an empty site. No release imports data or resets Worker storage. Do not approve a deployment until the operator has protected the first registration and completed the cutover checks.
+The Cloudflare workflow does not update Compose or stop the old server. The first launch uses an empty site. No release imports data or resets Worker storage. Do not approve a deployment until the operator has protected the first registration and completed the cutover checks.
 
 1. For each self-hosted site, the operator must test the upgrade and restore with a separate copy of its database. Keep the original origin, volume, and key.
 2. For the Worker, run `npm run deploy:worker:dry-run` and `npm run test:worker` locally. These checks do not deploy or require cloud credentials.
@@ -64,7 +64,7 @@ For each missing tag:
 1. Inspect the release PR and package version history to identify the original release commit.
 2. Check whether the remote tag already exists and which commit it targets.
 3. Stop if the target is uncertain. Never assign an older version to the current workflow-fix commit just to pass the guard.
-4. Review the deployment effects before creating or pushing a recovered web tag. Tag pushes can start Deploy.
+4. For a historical Web tag, inspect `.github/workflows/deploy.yml` at the original commit. An older workflow can restart Compose on the self-hosted runner without `production` approval. Do not recover the tag or rerun an old job until the operator confirms that the legacy deployment cannot run. Stopping the old app alone is not sufficient.
 5. Create and push only the approved missing tags. Do not move existing tags or use a blind `git push --tags`.
 
 Historical tag recovery is a separate release operation. The workflow fix does not perform it automatically. A new release can proceed without recovering older versions if every affected package receives a new version at that release commit. The all-workspace patch Changeset included with this fix uses that path; it does not recreate the missing older tags.
