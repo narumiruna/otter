@@ -4,7 +4,7 @@
 
 1. [PostgreSQL 自架](#docker-compose) 是預設方式。既有站台沿用原本的 Compose project、`otter-dev-postgres` volume 或外部資料庫。
 2. [SQLite 自架](#sqlite-自架) 適用於單一實例與本機持久磁碟。兩種自架方式共用 Node.js image，不需要 Cloudflare CLI、Cloudflare 帳號或 R2。
-3. [Cloudflare Workers](#cloudflare-workers) 是另一個部署。可在本機模擬，尚未完成正式環境驗收。
+3. [Cloudflare Workers](#cloudflare-workers) 是本站 [GitHub Deploy](#github-deploy-workflow) 的發布目標。可在本機模擬，正式環境須另行驗收。
 
 每站使用一個資料來源、獨立憑證及一個公開 HTTPS origin。並行部署時分開資料目錄、port 與 hostname；只換 port 不能隔離 cookie。帳號、Session、分享連結、帳本與離線操作不跨站同步。修改 `DATABASE_URL` 或 DNS 不會搬移資料；產品 JSON 只能複製群組，不是整站備份。
 
@@ -125,9 +125,11 @@ chmod 600 .env.production
 ```
 
 - `CLOUDFLARE_ACCOUNT_ID`：指定既有 `otter` bucket 所屬的帳號，不會授予權限。部署與移除使用同一個 ID。若 shell 與檔案的 ID 不同，指令會停止。未填時由 shell 或 `cf` 選擇帳號。
-- `PASSKEY_ORIGIN`：選填。留空時，Worker 使用每次請求網址的 origin，不採用 `X-Forwarded-Host` 或 `X-Forwarded-Proto`。如需限定單一網域，請填入不含路徑的 HTTPS origin，例如 `https://otter.example.com`。只在 dashboard 設定的明文變數可能被 `cf deploy` 移除。Worker 固定使用 `COOKIE_SECURE=true`。
+- `OTTER_WORKER_DOMAIN`：指定 [Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) 時，在根目錄的 `.env.production` 加入一行，例如 `OTTER_WORKER_DOMAIN=otter.example.com`。只填一個 DNS hostname，不含 scheme、port、路徑或萬用字元。正式部署會綁定該網域、關閉 `workers.dev` 與 Preview URLs，並將 WebAuthn 和 MCP 的 `PASSKEY_ORIGIN` 設為 `https://otter.example.com`。部署本站時使用 `otter.narumi.dev`。後續手動部署也須保留相同設定，避免變更公開入口。
+  - 留空時不宣告 Custom Domain。單獨設定 `PASSKEY_ORIGIN` 不會綁定網域。`cf dev` 不使用此正式網域設定。
+- `PASSKEY_ORIGIN`：選填。填入不含路徑的 HTTPS origin。若已指定 `OTTER_WORKER_DOMAIN`，兩者必須一致。兩者都留空時，Worker 使用每次請求網址的 origin，不採用 `X-Forwarded-Host` 或 `X-Forwarded-Proto`。只在 dashboard 設定的明文變數可能被 `cf deploy` 移除。Worker 固定使用 `COOKIE_SECURE=true`。
 - `ENCRYPTION_KEY`：選填的 [AI 連線金鑰](ai-settings.md#encryption-key)，必須是 64 個十六進位字元。非空值會設定或覆寫同名 Worker Secret。已在 Cloudflare 設定時可省略或留空。不要為已使用的站台重新產生金鑰。
-- 部署腳本不會把 shell 中自架版的 `PASSKEY_ORIGIN` 或 `ENCRYPTION_KEY` 套用到 Worker，也不會上傳整份檔案。沒有 `.env.production` 時可照常部署。
+- 手動部署腳本只從該檔案讀取 `OTTER_WORKER_DOMAIN`、`PASSKEY_ORIGIN` 和 `ENCRYPTION_KEY`，不沿用 shell 中的同名變數，也不會上傳整份檔案。沒有 `.env.production` 時可照常部署。
 
 先用 `npm run deploy:worker:dry-run` 核對打包結果。此指令會讀取同一份檔案，但不會上傳。
 
@@ -152,7 +154,8 @@ chmod 600 .env.production
 | `DATABASE_URL` | Node 使用 `postgres://`、`postgresql://` 或 `sqlite:///絕對路徑`。僅預設 PostgreSQL Compose 在未設定時由 `POSTGRES_PASSWORD` 組成 URL。Worker 使用 bindings。 |
 | `ENCRYPTION_KEY` | Optional 32-byte key encoded as exactly 64 hexadecimal characters for AI provider credential encryption. Uppercase and lowercase letters are accepted; Base64, prefixes, and whitespace are not. An absent or invalid key disables new AI connections, not the application. Keep the same key across restarts. See [AI settings](ai-settings.md). |
 | `POSTGRES_PASSWORD` | 內建 PostgreSQL 密碼；正式環境必須明確設定。 |
-| `PASSKEY_ORIGIN` | WebAuthn 與 MCP 的可信任公開 origin，只能包含 scheme、hostname 與選填 port。除 `localhost` 外必須使用 HTTPS。未設定時，Worker 的 WebAuthn 和各後端的 MCP 使用 API request URL 的 origin，不信任 forwarded headers。 |
+| `OTTER_WORKER_DOMAIN` | 僅供 Worker 正式部署。宣告一個 Custom Domain，並由 hostname 設定 HTTPS `PASSKEY_ORIGIN`。見[手動部署與移除](#手動部署與移除)。 |
+| `PASSKEY_ORIGIN` | WebAuthn 與 MCP 的可信任公開 origin，只能包含 scheme、hostname 與選填 port。除 `localhost` 外必須使用 HTTPS。未設定 origin 時，Worker 的 WebAuthn 和各後端的 MCP 使用 API request URL 的 origin，不信任 forwarded headers。 |
 | `PASSKEY_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供 Passkey request rate limiting 使用。預設 `false`。 |
 | `DEVICE_AUTH_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供 device authorization rate limiting 使用。預設 `false`。 |
 | `PASSWORD_AUTH_TRUST_PROXY` | 信任 reverse proxy 提供的 client IP，供密碼註冊及登入 rate limiting 使用。預設 `false`。 |
@@ -166,7 +169,7 @@ chmod 600 .env.production
 
 Apply `025_user_ai_settings.sql` and `026_user_ai_credentials.sql` before deploying the AI account backend. No model requests are made. API-key login saves a key locally; it does not verify the key with the provider. Pending logins expire after 10 minutes. A restart or eviction of `AccountRegistry` can interrupt them. Run one self-hosted API instance. See [AI settings](ai-settings.md) for the login API, provider restrictions, key generation, and cancellation.
 
-For a new installation, generate `ENCRYPTION_KEY` once with `openssl rand -hex 32`, save it in protected durable storage, and supply the same 64-character hex value at every deployment. Compose forwards this optional host variable. Do not generate a key during startup. There is no plaintext or temporary-key fallback. For the GitHub Deploy workflow, configure the optional `ENCRYPTION_KEY` repository secret; the workflow checks its hex format before starting containers and forwards it to Compose. An invalid nonempty secret stops deployment without printing its value. An absent secret disables new connections but does not stop the application.
+For a new installation, generate `ENCRYPTION_KEY` once with `openssl rand -hex 32`, save it in protected durable storage, and supply the same 64-character hex value at every deployment. Compose forwards this optional host variable. Do not generate a key during startup. There is no plaintext or temporary-key fallback. For GitHub Deploy, set the optional `ENCRYPTION_KEY` as a Worker Secret in Cloudflare. Do not use the old server's key for a new site. The workflow does not read or replace this secret. An absent key disables new connections but does not stop the application.
 
 If an existing installation uses Base64, convert the same 32 key bytes to hex before deploying this version. Keep existing hex keys unchanged. This changes only the encoding, not the key or stored credentials. For rollback to the previous API, encode the same bytes as Base64 again. See [Upgrade from Base64](ai-settings.md#upgrade-from-base64).
 
@@ -236,7 +239,7 @@ Passkey 會驗證 WebAuthn relying party 與瀏覽器 origin。Relying party ID 
 本功能以 PR 交付，尚未部署 production、發佈 npm package 或觸發 release workflow。交接由 repository maintainer `narumiruna` 負責；production 資料量、磁碟餘裕、維護窗口與外部 API client 清單仍須於切換前確認。
 
 1. 在 production 副本測量 migration、snapshot 查詢時間與所需空間，確認可接受的停止寫入窗口。單群組寫入會序列化；目前 snapshot 比對會讀取該群組所有支出，大群組須特別驗證延遲。
-2. 協調 Web tag push 的自動 Deploy 與 `main` push 的 Changesets Release workflows，確保舊 writer 已停止、DB 備份可還原，才允許推送 Web tag 或手動部署；不要讓一般自動部署跳過本次維護步驟。CLI 可用版本、Web reload 與 API 切換須排定順序。
+2. 協調自架站的維護窗口，確保舊 writer 已停止、DB 備份可還原，再升級 PostgreSQL 版。CLI 可用版本、Web reload 與 API 切換須排定順序。GitHub Deploy 不會更新自架站。
 3. 先停止所有連到同 DB 的舊 API／其他 writer，保留 PostgreSQL 運行，取得完整 DB backup。不可只用產品 JSON 備份代替，也不可讓新舊 server 混合寫入。
 4. 在停止寫入期間執行 `npm run migrate`，驗證 baseline 筆數與目前支出筆數相同、version 均為 1、分帳與收據未變。再啟動新版 API／Web，升級 CLI／外部 clients 並重新載入瀏覽器。
 5. 抽查 owner／editor 可讀、非成員與公開分享不可讀歷史；以同一 version 送兩次不同修改，第二次須為 412 且無副作用。確認成功後恢復一般寫入。
@@ -274,16 +277,41 @@ Migration 中途失敗由 runner transaction rollback。新版若已接受寫入
 
 ## GitHub Deploy workflow
 
-`.github/workflows/deploy.yml` 只在 push 符合 `@narumitw/otter-web@*` 的 tag（例如 `@narumitw/otter-web@0.4.0`）時自動部署該 tag 指向的 commit，也支援手動觸發。Push 到 `main` 或其他 package 的 tag 不會觸發自動部署。
+[Deploy](../.github/workflows/deploy.yml) 在 GitHub-hosted runner 上發布 `otter` Worker 和 Web 靜態資源，正式入口為 `https://otter.narumi.dev`。不使用 Docker、資料庫連線或 self-hosted runner。**切換網域不會停止舊站，也不會搬移資料。**
 
-GitHub 不會讓 `GITHUB_TOKEN` 建立的 tag push 觸發其他 workflows。目前 [Changesets Release](releasing.md) 使用 `PAT_TOKEN`，推送 Web tag 可觸發 Deploy。自動與手動 Deploy 都只部署內建 PostgreSQL 的 Compose，不會更新 SQLite 或 Cloudflare。
+### 發布前設定
 
-Runner 與 repository 必須設定：
+1. 在同一個 Cloudflare 帳號確認 `narumi.dev` zone 已啟用、`otter` R2 bucket 已存在且不公開，並核對 Worker 及兩個 DO namespaces。保留原 DNS 和 Tunnel 設定供回復。已有 CNAME 的 hostname 無法直接綁定 Custom Domain。
+2. 先在 GitHub 設定 `production` environment。只允許 `main` 與 `@narumitw/otter-web@*` tags，限制可建立與更新這些 refs 的人，設定必要審核者。若無法保護 environment，切換前不要提供發布憑證。檢查有無排隊中的舊部署。只停止舊站不能阻止舊作業重啟 Compose。
+3. 在該 environment 設定 `CLOUDFLARE_ACCOUNT_ID`（32 位十六進位）與 `CLOUDFLARE_API_TOKEN` secrets。不要設為所有 jobs 都可讀取的 repository secrets。依 [Cloudflare 權限](https://developers.cloudflare.com/workers/authorization/workers/) 限制帳號與 zone；需要發布 Worker 的權限，變更網域另需 `narumi.dev` 的 `Workers Routes Write`。若尚未建立 Worker，先確認有建立權限。
+4. 若使用 AI，依 [AI 設定](ai-settings.md#encryption-key) 在 Cloudflare 設定新站專用的 `ENCRYPTION_KEY` Worker Secret。不要把舊站的 PostgreSQL、proxy 或 AI 設定傳給 Deploy。
 
-- self-hosted runner；
-- `POSTGRES_PASSWORD` repository secret；
-- optional `ENCRYPTION_KEY` repository secret with exactly 64 hexadecimal characters to enable AI provider connections; keep this value stable across deployments;
-- `PASSKEY_ORIGIN` repository variable；
-- 視 proxy 拓撲設定 `PASSKEY_TRUST_PROXY`、`DEVICE_AUTH_TRUST_PROXY` 與 `PASSWORD_AUTH_TRUST_PROXY` variables。
+### 首次切換：全新開站
 
-部署使用 Compose 內的 PostgreSQL，並等待 services 通過 health checks。
+1. 完成[隔離演練與驗收](#管理者交接與回復)，記錄核准的 commit 和維護窗口。確認正式 Worker 的帳號、帳本和收據儲存區均為全新或空白。若有舊資料或用途不明，停止切換，不可清空或覆寫。後續更新不要求空站。
+2. **在公開新站前限制註冊。** 第一個完成註冊的人會成為管理員。可先用 Cloudflare WAF 限制該 hostname 只有站主能送出非 GET 請求，同時允許下列唯讀檢查。先在隔離資源驗證密碼與 Passkey 註冊都受限，且沒有其他可註冊的公開入口。無法確保時不要發布。
+3. 通知使用者處理舊站的離線草稿。由站主親自停止 self-hosted runner 上的 Otter，保留舊資料、備份與回復途徑。網域管理者確認停寫後，處理衝突的 CNAME／Tunnel。停止容器不會移除 DNS。
+4. 在 Actions → Deploy 選 `main`，手動啟動並核對 commit 後放行。Cloudflare 會建立 DNS 記錄和 HTTPS 憑證。核對部署結果及下列檢查，再由站主親自在正式網址註冊。確認角色為 `admin`、群組清單為空，設定公開註冊政策後才解除臨時限制。
+5. 舊帳號、Passkey、分享連結、收據及帳本不會轉入。使用者須重新註冊、設定 Passkey，並按需重新授權 CLI 和 MCP。不要為了排除登入問題而直接清除尚有離線草稿的網站資料。
+
+### 日常發布與檢查
+
+- Push `@narumitw/otter-web@*` tag 會使用該 commit 的 workflow。只有含新版 Deploy 的 commit 才會發布到 Cloudflare；亦可從 `main` 手動執行。一般 `main` push、刪除 tag 或其他 package tag 不會發布。[Changesets Release](releasing.md) 用 `PAT_TOKEN` 推送 tag；`GITHUB_TOKEN` 建立的 tag 不會觸發另一個 workflow。
+  - 切換前的 Web tag 可能觸發舊 workflow，無須經過 `production` 核准就能在 self-hosted runner 重啟 Compose。在管理者確認舊部署無法執行前，不得[補推歷史 Web tag](releasing.md#historical-tag-recovery) 或重跑舊作業。
+- Deploy 在 Node.js 26 執行 `npm ci` 並建置共用套件與 Web，再於 `apps/api` 用專案內的 `cf build --mode production` 和 `cf deploy --prebuilt --dry-run --no-provision` 檢查。只有最後的 `cf deploy --prebuilt --no-provision` 上傳步驟取得 Cloudflare 憑證，使用同一份 Build Output。保留 Worker、DO 與 R2，不重新初始化帳號或執行 Node migrations。
+- 在 Actions log 核對 commit SHA、Worker version ID 和部署標記 `otter-<run_id>-<run_attempt>`。`scripts/smoke-worker.ts` 不帶登入憑證，只送出 HTTPS GET，不跟隨重新導向。最多檢查 6 次，每次共用 10 秒期限，間隔 5 秒。
+  - `/api/config` 必須是正式設定的 JSON，`devLoginCredentials` 為 `null`，且 `X-Otter-Deployment` 與本次標記相同。這個 header 來自 [Worker version metadata](https://developers.cloudflare.com/workers/runtime-apis/bindings/version-metadata/)，不適用於未加標記的手動 `just deploy`。
+  - `/`、`/device` 須提供 Otter SPA；`/api/not-found` 須回傳 JSON 404；`/mcp` 須回傳 401 和 Bearer challenge。不得用會建立帳號或上傳收據的測試檢查正式站。
+
+### 失敗與回復
+
+部署或檢查失敗不代表未上傳。先暫停發布，核對線上 Worker version、網域、DNS、憑證和新寫入，不要盲目重跑。若確認新站尚未接受寫入，網域管理者可還原舊路由，由站主視需要手動重啟舊站，確認只有一個可寫站台。已有寫入或狀態不明時，先停寫並保留兩邊資料，優先修正新站。只有 schema 相容時才回退 Worker 版本；程式回退不會還原 DO、R2 或 DNS。不要用 `just undeploy` 或刪除 volume 回退。
+
+每次演練及切換保留以下紀錄，不填寫密鑰、憑證或使用者資料：
+
+| 項目 | 紀錄內容 |
+| --- | --- |
+| 版本與資源 | commit、部署標記、新舊 Worker version、hostname、DO 與私有 R2 對應 |
+| 首次開站 | 空站確認、臨時註冊限制、舊站停寫時間、首位管理員及註冊政策確認 |
+| 驗收與放行 | 維護窗口、唯讀檢查、隔離演練結果、放行時間或停止原因 |
+| 回復 | 原路由、備份是否可還原、有無新寫入、回復結果與唯一可寫站台 |

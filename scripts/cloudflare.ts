@@ -23,6 +23,7 @@ export function runCloudflare(command: string | undefined, root: string) {
   // Never copy credentials or the origin from a self-hosted server to a Worker.
   delete env.ENCRYPTION_KEY;
   delete env.PASSKEY_ORIGIN;
+  delete env.OTTER_WORKER_DOMAIN;
   const account = file.CLOUDFLARE_ACCOUNT_ID;
   if (account) {
     if (!/^[a-f0-9]{32}$/i.test(account))
@@ -41,6 +42,8 @@ export function runCloudflare(command: string | undefined, root: string) {
     if (command === "dry-run") args.push("--dry-run");
     if (file.COOKIE_SECURE && file.COOKIE_SECURE !== "true")
       throw new Error("Worker deployments require COOKIE_SECURE=true");
+    if (file.OTTER_WORKER_DOMAIN)
+      env.OTTER_WORKER_DOMAIN = file.OTTER_WORKER_DOMAIN;
     if (file.PASSKEY_ORIGIN) {
       const url = URL.parse(file.PASSKEY_ORIGIN);
       if (

@@ -8,6 +8,7 @@ export type Env = {
   TRIPS: DurableObjectNamespace<TripLedger>;
   RECEIPTS: R2Bucket;
   ASSETS: Fetcher;
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 };
 export type LedgerRequest = {
   tripId: string;

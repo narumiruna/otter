@@ -14,27 +14,56 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: self-hosted
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'push' && !github.event.deleted && startsWith(github.ref, 'refs/tags/@narumitw/otter-web@'))
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
     env:
-      OTTER_IMAGE: otter:${{ github.sha }}
-      DEVICE_AUTH_TRUST_PROXY: ${{ vars.DEVICE_AUTH_TRUST_PROXY }}
-      PASSWORD_AUTH_TRUST_PROXY: ${{ vars.PASSWORD_AUTH_TRUST_PROXY }}
-      PASSKEY_ORIGIN: ${{ vars.PASSKEY_ORIGIN }}
-      PASSKEY_TRUST_PROXY: ${{ vars.PASSKEY_TRUST_PROXY }}
+      CF_SEND_TELEMETRY: "false"
+      OTTER_WORKER_DOMAIN: otter.narumi.dev
+      DEPLOY_TAG: otter-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
-      - name: Build image
-        run: docker build --pull --tag "${OTTER_IMAGE}" .
-      - name: Start services
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run build --workspace @narumitw/otter-web
+      - name: Build and check the production Worker
+        working-directory: apps/api
+        shell: bash
+        run: |
+          ../../node_modules/.bin/cf build --mode production
+          ../../node_modules/.bin/cf deploy --prebuilt --dry-run --no-provision
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import worker from './.cloudflare/output/v1/workers/default/worker.config.json' with { type: 'json' };
+          assert.equal(worker.name, 'otter');
+          assert.deepEqual(worker.domains, ['otter.narumi.dev']);
+          assert.equal(worker.env.PASSKEY_ORIGIN.value, `https://${process.env.OTTER_WORKER_DOMAIN}`);
+          assert.equal(worker.env.COOKIE_SECURE.value, 'true');
+          assert.equal(worker.env.CF_VERSION_METADATA.type, 'version-metadata');
+          assert.equal(worker.env.RECEIPTS.name, 'otter');
+          assert.equal(worker.workersDev, false);
+          assert.equal(worker.previewUrls, false);
+          JS
+      - name: Deploy the checked Worker and assets
+        working-directory: apps/api
         shell: bash
         env:
-          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
-          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
-          : "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD secret}"
-          : "${PASSKEY_ORIGIN:?set PASSKEY_ORIGIN repository variable}"
-          if [[ -n "${ENCRYPTION_KEY:-}" && ! "${ENCRYPTION_KEY}" =~ ^[0-9a-fA-F]{64}$ ]]; then
-            echo "::error::ENCRYPTION_KEY must contain exactly 64 hexadecimal characters (32 bytes)" >&2
-            exit 1
-          fi
-          docker compose up --detach --wait --wait-timeout 120
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]] || { echo 'Invalid CLOUDFLARE_ACCOUNT_ID' >&2; exit 1; }
+          [[ "$CLOUDFLARE_API_TOKEN" =~ ^[^[:space:]]+$ ]] || { echo 'Missing or invalid CLOUDFLARE_API_TOKEN' >&2; exit 1; }
+          echo "Deploying $GITHUB_SHA as $DEPLOY_TAG"
+          ../../node_modules/.bin/cf deploy --prebuilt --no-provision --tag "$DEPLOY_TAG" --message "$GITHUB_SHA"
+      - name: Verify the live deployment without writing data
+        timeout-minutes: 2
+        run: node scripts/smoke-worker.ts
