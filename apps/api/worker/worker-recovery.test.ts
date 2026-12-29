@@ -126,6 +126,34 @@ describe("worker integration: recovery", () => {
     expect(mcp.headers.get("www-authenticate")).toBe('Bearer realm="otter"');
   });
 
+  test("an empty site assigns one admin and keeps its accounts and trips after restart", async () => {
+    const { baseUrl, restart } = await local();
+    const admin = await register(baseUrl, "alice");
+    expect(admin.user.role).toBe("admin");
+    expect(await admin.json("/api/trips")).toEqual({
+      trips: [],
+      archivedTrips: [],
+    });
+    const member = await register(baseUrl, "bob");
+    expect(member.user.role).toBe("user");
+    const { trip } = await admin.trip("/api/trips", {
+      method: "POST",
+      body: { name: "Taipei", baseCurrency: "TWD" },
+      status: 201,
+    });
+
+    const restarted = await restart();
+    for (const account of [admin, member])
+      expect(await http(restarted, account.headers).json("/api/me")).toEqual({
+        user: account.user,
+      });
+    expect(
+      await http(restarted, admin.headers).json("/api/trips"),
+    ).toMatchObject({
+      trips: [{ id: trip.id, name: trip.name }],
+    });
+  });
+
   test("the registration setting survives a registry restart", async () => {
     const { baseUrl, restart } = await local();
     const admin = await register(baseUrl, "alice");

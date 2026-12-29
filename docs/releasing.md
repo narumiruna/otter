@@ -46,7 +46,9 @@ The adapter preserves a nonzero publish exit code, including partial publication
 
 ## Deployment targets
 
-A Web tag can start the existing PostgreSQL Compose deployment only. Neither a tag nor a manual run of Deploy updates SQLite or Cloudflare. The npm release does not transfer site data.
+A push of a Web tag (`@narumitw/otter-web@*`) starts [Deploy](deployment.md#github-deploy-workflow) for the tagged commit. A maintainer can also run Deploy from `main`. The job uses the GitHub `production` environment and deploys the Worker and Web assets to `https://otter.narumi.dev`. A push to `main` alone and other package tags do not start Deploy.
+
+Deploy does not update Compose or stop the old server. The first launch uses an empty site. No release imports data or resets Worker storage. Do not approve a deployment until the operator has protected the first registration and completed the cutover checks.
 
 1. For each self-hosted site, the operator must test the upgrade and restore with a separate copy of its database. Keep the original origin, volume, and key.
 2. For the Worker, run `npm run deploy:worker:dry-run` and `npm run test:worker` locally. These checks do not deploy or require cloud credentials.

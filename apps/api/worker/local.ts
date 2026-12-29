@@ -6,12 +6,14 @@ const assets = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
 export async function startLocalWorker({
   directory,
+  deploymentTag,
   e2e = false,
   passkeyOrigin,
   port,
   entry = new URL(e2e ? "./e2e-entry.ts" : "./test-entry.ts", import.meta.url),
 }: {
   directory: string;
+  deploymentTag?: string;
   e2e?: boolean;
   passkeyOrigin?: string;
   port?: number;
@@ -52,6 +54,9 @@ export async function startLocalWorker({
           ],
           bindings: {
             COOKIE_SECURE: "false",
+            ...(deploymentTag && {
+              CF_VERSION_METADATA: { tag: deploymentTag },
+            }),
             ...(passkeyOrigin && { PASSKEY_ORIGIN: passkeyOrigin }),
             ...(e2e && {
               NODE_ENV: "development",
